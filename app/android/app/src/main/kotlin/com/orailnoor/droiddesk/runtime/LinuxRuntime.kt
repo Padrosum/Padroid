@@ -535,10 +535,15 @@ class LinuxRuntime(private val context: Context) {
                     esac
                     shift
                 done
+                # The bootstrap's dpkg status has no Conffiles records, so upgrading a
+                # package such as openssl asks which config file to keep even on a
+                # fresh install. Nobody can answer unless dpkg runs in a terminal.
+                conffile_opts=""
+                [ -t 0 ] || conffile_opts="--force-confdef --force-confold"
                 cd "${prefixDir.absolutePath}" || exit 1
                 scan_marker="${tmpDir.absolutePath}/dpkg-shebang-scan-${'$'}${'$'}"
                 : > "${'$'}scan_marker"
-                "${dpkgReal.absolutePath}" --force-not-root --force-script-chrootless --root="${dpkgRoot.absolutePath}" --admindir="${dpkgRoot.absolutePath}/var/lib/dpkg" ${'$'}args
+                "${dpkgReal.absolutePath}" --force-not-root --force-script-chrootless --root="${dpkgRoot.absolutePath}" --admindir="${dpkgRoot.absolutePath}/var/lib/dpkg" ${'$'}conffile_opts ${'$'}args
                 status=${'$'}?
                 "${relocateShebangs.absolutePath}" "${'$'}scan_marker"
                 rm -f "${'$'}scan_marker"
