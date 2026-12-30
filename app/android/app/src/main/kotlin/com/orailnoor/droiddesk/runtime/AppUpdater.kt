@@ -79,14 +79,14 @@ object AppUpdater {
             fetch(url, part, expectedSize, onProgress)
             if (cancelled) {
                 part.delete()
-                throw UpdateException("cancelled", "Download cancelled")
+                throw UpdateException("cancelled", "İndirme iptal edildi")
             }
             if (expectedSize > 0 && part.length() != expectedSize) {
                 part.delete()
-                throw UpdateException("size_mismatch", "Downloaded file is incomplete")
+                throw UpdateException("size_mismatch", "İnen dosya eksik")
             }
             apk.delete()
-            if (!part.renameTo(apk)) throw UpdateException("storage", "Could not save the update")
+            if (!part.renameTo(apk)) throw UpdateException("storage", "Güncelleme kaydedilemedi")
         }
         verify(context, apk)
         return apk
@@ -107,12 +107,12 @@ object AppUpdater {
                 if (code in 300..399) {
                     val location = connection.getHeaderField("Location")
                         ?: throw UpdateException("network", "Redirect without location")
-                    if (++redirects > 5) throw UpdateException("network", "Too many redirects")
+                    if (++redirects > 5) throw UpdateException("network", "Çok fazla yönlendirme")
                     current = URL(URL(current), location).toString()
                     continue
                 }
                 if (code != HttpURLConnection.HTTP_OK) {
-                    throw UpdateException("network", "Server returned $code")
+                    throw UpdateException("network", "Sunucu $code döndürdü")
                 }
                 val total = connection.contentLengthLong.takeIf { it > 0 } ?: expectedSize
                 var done = 0L
@@ -137,7 +137,7 @@ object AppUpdater {
                 return
             } catch (error: IOException) {
                 Log.w(TAG, "Update download failed", error)
-                throw UpdateException("network", error.message ?: "Network error")
+                throw UpdateException("network", error.message ?: "Ağ hatası")
             } finally {
                 connection.disconnect()
             }
@@ -152,15 +152,15 @@ object AppUpdater {
             @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
         }
         val archive = pm.getPackageArchiveInfo(apk.absolutePath, flags)
-            ?: throw UpdateException("invalid", "The downloaded file is not a valid app")
+            ?: throw UpdateException("invalid", "İnen dosya geçerli bir uygulama değil")
         if (archive.packageName != context.packageName) {
-            throw UpdateException("invalid", "The downloaded app is not DroidDesk")
+            throw UpdateException("invalid", "İnen uygulama Padroid değil")
         }
         val installed = pm.getPackageInfo(context.packageName, flags)
         if (fingerprints(archive).intersect(fingerprints(installed)).isEmpty()) {
             throw UpdateException(
                 "signature_mismatch",
-                "This release is signed with a different key than the installed app",
+                "Bu sürüm, kurulu uygulamadan başka bir anahtarla imzalı",
             )
         }
     }

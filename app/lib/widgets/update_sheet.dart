@@ -74,7 +74,7 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
     final opened = await state.downloadAndInstallUpdate();
     if (!mounted) return;
     // On success the system installer is now in front; keep the sheet on its last state
-    // so "Install" is one tap away if the user backs out of the installer.
+    // so "Kur" is one tap away if the user backs out of the installer.
     if (!opened) setState(() => _step = _Step.info);
   }
 
@@ -84,19 +84,19 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
       final proceed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('Update now?'),
+          title: const Text('Şimdi güncellensin mi?'),
           content: const Text(
-            'Installing restarts DroidDesk. The running Linux desktop will stop; '
-            'your files and apps stay.',
+            'Kurulum Padroid’i yeniden başlatır. Açık Linux masaüstü kapanır; '
+            'dosyaların ve uygulamaların kalır.',
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
+              child: const Text('Vazgeç'),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Update'),
+              child: const Text('Güncelle'),
             ),
           ],
         ),
@@ -135,7 +135,7 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
             ),
           ),
           const SizedBox(height: 18),
-          Text('Update available', style: DroidTheme.headingMd),
+          Text('Güncelleme var', style: DroidTheme.headingMd),
           const SizedBox(height: 2),
           Text(
             'v${state.appVersion}  →  v${release.version}'
@@ -178,7 +178,7 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text("WHAT'S NEW", style: DroidTheme.label),
+                  Text("YENİLİKLER", style: DroidTheme.label),
                   const SizedBox(height: 8),
                   Text(
                     release.notes.isEmpty ? release.title : _plain(release.notes),
@@ -195,7 +195,7 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
         ],
         const SizedBox(height: 12),
         _notice(
-          'Installing restarts DroidDesk. Your Linux files and apps stay.',
+          'Kurulum Padroid’i yeniden başlatır. Linux dosyaların ve uygulamaların kalır.',
           DroidTheme.textMuted,
           Icons.info_outline_rounded,
         ),
@@ -207,17 +207,17 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
               mode: LaunchMode.externalApplication,
             ),
             icon: const Icon(Icons.open_in_new_rounded, size: 19),
-            label: const Text('Open release page'),
+            label: const Text('Sürüm sayfasını aç'),
           )
         else
           ElevatedButton(
             onPressed: _onUpdatePressed,
             child: Text(
               state.downloadedUpdatePath != null
-                  ? 'Install'
+                  ? 'Kur'
                   : state.updateError != null
-                      ? 'Try again'
-                      : 'Update',
+                      ? 'Yeniden dene'
+                      : 'Güncelle',
             ),
           ),
         const SizedBox(height: 6),
@@ -229,13 +229,13 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
                   await state.skipUpdate();
                   if (mounted) Navigator.of(context).pop();
                 },
-                child: Text('Skip this version', style: TextStyle(color: DroidTheme.textMuted)),
+                child: Text('Bu sürümü atla', style: TextStyle(color: DroidTheme.textMuted)),
               ),
             ),
             Expanded(
               child: TextButton(
                 onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Later'),
+                child: const Text('Sonra'),
               ),
             ),
           ],
@@ -273,11 +273,11 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Allow app updates', style: DroidTheme.headingSm),
+                    Text('Güncelleme izni ver', style: DroidTheme.headingSm),
                     const SizedBox(height: 4),
                     Text(
-                      'Android needs your permission for DroidDesk to install its own updates. '
-                      'On the next screen turn on "Allow from this source", then come back.',
+                      'Padroid’in kendi güncellemesini kurması için Android senden izin ister. '
+                      'Açılan ekranda "Bu kaynaktan izin ver"i aç, sonra geri dön.',
                       style: DroidTheme.bodySm,
                     ),
                   ],
@@ -292,12 +292,12 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
             _waitingForPermission = true;
             await DroidDeskPlatform.openInstallPermission();
           },
-          child: const Text('Continue'),
+          child: const Text('Sürdür'),
         ),
         const SizedBox(height: 6),
         TextButton(
           onPressed: () => setState(() => _step = _Step.info),
-          child: const Text('Not now'),
+          child: const Text('Şimdi değil'),
         ),
       ],
     );
@@ -325,7 +325,7 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
                 children: [
                   Expanded(
                     child: Text(
-                      downloading ? 'Downloading update…' : 'Opening installer…',
+                      downloading ? 'Güncelleme iniyor…' : 'Kurucu açılıyor…',
                       style: DroidTheme.headingSm,
                     ),
                   ),
@@ -350,7 +350,7 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
               const SizedBox(height: 8),
               Text(
                 total > 0
-                    ? '${_mb(state.updateDownloaded)} of ${_mb(total)}'
+                    ? '${_mb(state.updateDownloaded)} / ${_mb(total)}'
                     : _mb(state.updateDownloaded),
                 style: DroidTheme.bodySm,
               ),
@@ -362,10 +362,10 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
           TextButton(
             onPressed: state.cancelUpdateDownload,
             style: TextButton.styleFrom(foregroundColor: DroidTheme.error),
-            child: const Text('Cancel download'),
+            child: const Text('İndirmeyi iptal et'),
           )
         else
-          ElevatedButton(onPressed: _start, child: const Text('Install')),
+          ElevatedButton(onPressed: _start, child: const Text('Kur')),
       ],
     );
   }

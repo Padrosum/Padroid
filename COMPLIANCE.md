@@ -20,13 +20,18 @@ The following SHA-256 values identify the binary inputs present during the
 
 | File | SHA-256 |
 |---|---|
-| `libXlorie.so` | `36dad3cb3637e8d33d5deb26c4d8805582884b45cc1db3aff2cbc5f9fd2651a6` |
+| `libXlorie.so` | `234b31769896bb2117d7e345bb9cbff3ba421874dfd7e367e160e046c374f8dd` |
 | `libandroid-shmem.so` | `84475798e07c8174dbbfaec70a827fdb02f19ffa69a589380c13e7507fd0e731` |
 | `libproot-loader.so` | `44ef39c1e1a18c09f6e4c4b5d6f8bba82d30596598bd155ec162d05c5122ff04` |
 | `libproot.so` | `1f2e9eb2f1070cdd7681227c62689923bcbf6f9c9863bba59d0b9ad379b82b39` |
-| `libsocket_hook.so` | `d80c2cc8dee6f745bea0dc779e19b04d85fe46d4803c9784b4b63d99cf3d43a1` |
+| `libsocket_hook.so` | `c0139d44ee70bd8e58a8580acd8128fe12826c8656f3d94289a60c029296a550` |
 | `libtalloc.so` | `777badd62d21865ea3ef7f5c1095f062b4a87c6aaab3287d43a5c3c9c83cb572` |
 | `app/assets/bootstrap-aarch64.zip` | `b6706d470a3e3fcf7cd5c056757c25abd0f61687a40f90ce809289efcc6969fd` |
+| `padroid/dokunma.so` | `38bbaa4e4ddacc2dc7d5b30291e995c9dc2fbba63ba5361bf8b5e2f2717dff25` |
+
+Padroid changed `libXlorie.so` and `libsocket_hook.so` only by replacing the embedded path
+`com.orailnoor.droiddesk` with `com.padrosum.padroidapp` (same length, no code change).
+`dokunma.so` is built from `tools/lomiri-dokunma/dokunma.cpp`.
 
 Changing any listed artifact requires updating this table and its corresponding
 source record.
@@ -44,7 +49,7 @@ source record.
 - [ ] Identify the exact source and license for `libandroid-shmem.so` and
   `libtalloc.so`.
 - [ ] Rebuild the Termux bootstrap and packages for
-  `com.orailnoor.droiddesk` rather than relocating binaries built for
+  `com.padrosum.padroidapp` rather than relocating binaries built for
   `com.termux`.
 - [ ] Publish a machine-readable bootstrap manifest containing package names,
   versions, architectures, source URLs, license identifiers, build revisions,

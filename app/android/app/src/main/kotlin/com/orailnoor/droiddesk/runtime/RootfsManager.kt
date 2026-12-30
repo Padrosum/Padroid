@@ -107,13 +107,13 @@ class RootfsManager(private val context: Context) {
         thread(name = "rootfs-download") {
             try {
                 val url = DISTRO_URLS[distro]
-                    ?: throw IllegalArgumentException("Unknown distro: $distro")
+                    ?: throw IllegalArgumentException("Bilinmeyen dağıtım: $distro")
                 val distroName = DISTRO_NAMES[distro] ?: distro
 
                 downloadDir.mkdirs()
                 val targetFile = File(downloadDir, "${distro}-rootfs.tar." + (if (distro == "kali") "xz" else "gz"))
 
-                onProgress(0.0, "Connecting to download server...")
+                onProgress(0.0, "Sunucuya bağlanılıyor...")
                 Log.i(TAG, "Downloading $distroName from $url")
 
                 val connection = URL(url).openConnection() as HttpURLConnection
@@ -131,7 +131,7 @@ class RootfsManager(private val context: Context) {
                 // Handle redirects or Already Satisfied (416)
                 if (connection.responseCode == 416) {
                     // Already fully downloaded
-                    onProgress(1.0, "$distroName already downloaded")
+                    onProgress(1.0, "$distroName zaten inmiş")
                     configFile.writeText(distro)
                     return@thread
                 }
@@ -158,12 +158,12 @@ class RootfsManager(private val context: Context) {
                 // Save distro selection
                 configFile.writeText(distro)
 
-                onProgress(1.0, "$distroName downloaded successfully")
+                onProgress(1.0, "$distroName indirildi")
                 Log.i(TAG, "Download complete: ${targetFile.absolutePath}")
 
             } catch (e: Exception) {
-                Log.e(TAG, "Download failed: ${e.message}", e)
-                onProgress(-1.0, "Download failed: ${e.message}")
+                Log.e(TAG, "İndirilemedi: ${e.message}", e)
+                onProgress(-1.0, "İndirilemedi: ${e.message}")
             }
         }
     }
@@ -180,7 +180,7 @@ class RootfsManager(private val context: Context) {
         val expectedTotal = downloadedBytes + totalBytes
 
         if (totalBytes == 0L) {
-            onProgress(1.0, "$distroName downloaded successfully")
+            onProgress(1.0, "$distroName indirildi")
             return
         }
 
@@ -198,7 +198,7 @@ class RootfsManager(private val context: Context) {
                         val totalMB = expectedTotal / (1024 * 1024)
                         onProgress(
                             progress,
-                            "Downloading $distroName: ${downloadedMB}MB / ${totalMB}MB"
+                            "$distroName indiriliyor: ${downloadedMB}MB / ${totalMB}MB"
                         )
                     }
                 }
@@ -222,7 +222,7 @@ class RootfsManager(private val context: Context) {
                 val tarball = File(downloadDir, "${distro}-rootfs.tar." + (if (distro == "kali") "xz" else "gz"))
 
                 if (!tarball.exists()) {
-                    onProgress(-1.0, "Rootfs tarball not found. Download first.")
+                    onProgress(-1.0, "Ubuntu arşivi yok. Önce indir.")
                     return@thread
                 }
 
@@ -232,7 +232,7 @@ class RootfsManager(private val context: Context) {
                 }
                 rootfsDir.mkdirs()
 
-                onProgress(0.1, "Extracting ${DISTRO_NAMES[distro]}...")
+                onProgress(0.1, "${DISTRO_NAMES[distro]} açılıyor...")
                 Log.i(TAG, "Extracting rootfs from ${tarball.absolutePath}")
 
                 // Use ProcessBuilder to run tar extraction
@@ -254,7 +254,7 @@ class RootfsManager(private val context: Context) {
                 while (reader.readLine().also { line = it } != null) {
                     lastLine = line!!
                     if (lineCount % 500 == 0) {
-                        onProgress(0.1 + (lineCount % 5000) / 10000.0, "Extracting: $line")
+                        onProgress(0.1 + (lineCount % 5000) / 10000.0, "Açılıyor: $line")
                     }
                     lineCount++
                 }
@@ -268,7 +268,7 @@ class RootfsManager(private val context: Context) {
                     throw RuntimeException("tar failed (code $exitCode): $lastLine")
                 }
 
-                onProgress(0.7, "Configuring Linux environment...")
+                onProgress(0.7, "Linux ortamı ayarlanıyor...")
 
                 // Post-extraction configuration
                 configureRootfs()
@@ -283,8 +283,8 @@ class RootfsManager(private val context: Context) {
                 Log.i(TAG, "Rootfs extraction complete. Size: ${getRootfsSizeMB()} MB")
 
             } catch (e: Exception) {
-                Log.e(TAG, "Extraction failed: ${e.message}", e)
-                onProgress(-1.0, "Extraction failed: ${e.message}")
+                Log.e(TAG, "Açılamadı: ${e.message}", e)
+                onProgress(-1.0, "Açılamadı: ${e.message}")
             }
         }
     }

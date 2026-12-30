@@ -171,36 +171,36 @@ class ChrootRuntime(private val context: Context) {
         onLog: (String) -> Unit = {}
     ) {
         if (!hasRoot()) {
-            onProgress(-1.0, "Root access required for chroot mode")
+            onProgress(-1.0, "chroot kipi root erişimi ister")
             return
         }
         if (!isRootfsReady()) {
-            onProgress(-1.0, "Rootfs not ready. Download and extract first.")
+            onProgress(-1.0, "Ubuntu hazır değil. Önce indir ve aç.")
             return
         }
 
         thread(name = "chroot-de-install") {
             try {
-                onProgress(0.0, "Mounting rootfs...")
+                onProgress(0.0, "Ubuntu bağlanıyor...")
                 ensureMounts()
 
-                onProgress(0.05, "Fixing Android network permissions...")
+                onProgress(0.05, "Ağ izinleri düzeltiliyor...")
                 execChroot("groupadd -g 3003 inet 2>/dev/null || true; usermod -a -G inet _apt 2>/dev/null || true; usermod -a -G inet root 2>/dev/null || true", onLog)
 
-                onProgress(0.05, "Repairing interrupted packages...")
+                onProgress(0.05, "Yarım kalan paketler onarılıyor...")
                 execChroot("DEBIAN_FRONTEND=noninteractive dpkg --configure -a", onLog)
 
-                onProgress(0.05, "Updating package index...")
+                onProgress(0.05, "Paket listesi güncelleniyor...")
                 if (execChroot("DEBIAN_FRONTEND=noninteractive apt-get update", onLog) != 0) {
-                    throw IllegalStateException("Package index update failed")
+                    throw IllegalStateException("Paket listesi güncellenemedi")
                 }
 
-                onProgress(0.1, "Installing Android kernel compatibility...")
+                onProgress(0.1, "Android çekirdek uyumu kuruluyor...")
                 if (!ensureCloseRangeCompatibility(onLog)) {
-                    throw IllegalStateException("Android kernel compatibility setup failed")
+                    throw IllegalStateException("Android çekirdek uyumu kurulamadı")
                 }
 
-                onProgress(0.15, "Installing core tools...")
+                onProgress(0.15, "Temel araçlar kuruluyor...")
                 if (!isPackageInstalled("x11-utils")) {
                     if (execChroot(
                         "DEBIAN_FRONTEND=noninteractive TZ=Etc/UTC apt-get install -y --no-install-recommends " +
@@ -208,11 +208,11 @@ class ChrootRuntime(private val context: Context) {
                         onLog
                     ) != 0) {
                         execChroot("DEBIAN_FRONTEND=noninteractive dpkg --configure -a", onLog)
-                        if (!isPackageInstalled("x11-utils")) throw IllegalStateException("Core package installation failed")
+                        if (!isPackageInstalled("x11-utils")) throw IllegalStateException("Temel paketler kurulamadı")
                     }
                 }
 
-                onProgress(0.2, "Installing Mesa GPU drivers...")
+                onProgress(0.2, "Mesa ekran kartı sürücüleri kuruluyor...")
                 if (!isPackageInstalled("mesa-vulkan-drivers")) {
                     if (execChroot(
                         "DEBIAN_FRONTEND=noninteractive TZ=Etc/UTC apt-get install -y --no-install-recommends " +
@@ -224,7 +224,7 @@ class ChrootRuntime(private val context: Context) {
                     }
                 }
 
-                onProgress(0.4, "Installing desktop environment...")
+                onProgress(0.4, "Masaüstü kuruluyor...")
                 val checkPkg = when (desktopEnv) {
                     "lxqt" -> "lxqt"
                     "mate" -> "mate-desktop-environment"
@@ -243,11 +243,11 @@ class ChrootRuntime(private val context: Context) {
                         onLog
                     ) != 0) {
                         execChroot("DEBIAN_FRONTEND=noninteractive dpkg --configure -a", onLog)
-                        if (!isPackageInstalled(checkPkg)) throw IllegalStateException("Desktop package installation failed")
+                        if (!isPackageInstalled(checkPkg)) throw IllegalStateException("Masaüstü paketleri kurulamadı")
                     }
                 }
 
-                onProgress(0.6, "Installing HiDPI icon theme...")
+                onProgress(0.6, "Simge teması kuruluyor...")
                 if (!isPackageInstalled("papirus-icon-theme")) {
                     if (execChroot(
                         "DEBIAN_FRONTEND=noninteractive TZ=Etc/UTC apt-get install -y --no-install-recommends " +
@@ -259,7 +259,7 @@ class ChrootRuntime(private val context: Context) {
                     }
                 }
 
-                onProgress(0.8, "Installing Desktop Essentials tools...")
+                onProgress(0.8, "Temel masaüstü araçları kuruluyor...")
                 if (!isPackageInstalled("htop")) {
                     val essentialsExit = execChroot(
                         "DEBIAN_FRONTEND=noninteractive TZ=Etc/UTC apt-get install -y --no-install-recommends " +
@@ -268,19 +268,19 @@ class ChrootRuntime(private val context: Context) {
                     )
                     if (essentialsExit != 0) {
                         execChroot("DEBIAN_FRONTEND=noninteractive dpkg --configure -a", onLog)
-                        if (!isPackageInstalled("htop")) throw IllegalStateException("Desktop Essentials package installation failed")
+                        if (!isPackageInstalled("htop")) throw IllegalStateException("Temel masaüstü paketleri kurulamadı")
                     }
                 }
 
-                onProgress(0.9, "Cleaning up...")
+                onProgress(0.9, "Temizleniyor...")
                 execChroot("apt-get clean", onLog)
 
                 File(rootfsDir, CHROOT_DE_MARKER).writeText("$desktopEnv\n")
-                onProgress(1.0, "$desktopEnv installed in chroot")
+                onProgress(1.0, "$desktopEnv kuruldu")
                 Log.i(TAG, "Desktop environment installation complete")
             } catch (e: Exception) {
                 Log.e(TAG, "DE install failed", e)
-                onProgress(-1.0, "Installation failed: ${e.message}")
+                onProgress(-1.0, "Kurulum başarısız: ${e.message}")
             }
         }
     }
@@ -292,13 +292,13 @@ class ChrootRuntime(private val context: Context) {
     ): Boolean {
         if (!hasRoot() || !isDesktopInstalled()) return false
         if (getOptionalAppsStatus()[appId] == true) {
-            onProgress(1.0, "Already installed")
+            onProgress(1.0, "Zaten kurulu")
             return true
         }
 
         return try {
             ensureMounts()
-            onProgress(0.05, "Repairing interrupted packages...")
+            onProgress(0.05, "Yarım kalan paketler onarılıyor...")
             execChroot("DEBIAN_FRONTEND=noninteractive dpkg --configure -a", onLog)
 
             val command = when (appId) {
@@ -328,14 +328,14 @@ class ChrootRuntime(private val context: Context) {
                 else -> return false
             }
 
-            onProgress(0.25, "Installing optional application...")
+            onProgress(0.25, "Uygulama kuruluyor...")
             val exitCode = execChroot(command, onLog)
             if (exitCode != 0) throw IllegalStateException("Package manager exited with code $exitCode")
-            onProgress(1.0, "Installation complete")
+            onProgress(1.0, "Kurulum bitti")
             true
         } catch (error: Exception) {
             Log.e(TAG, "Optional app installation failed: $appId", error)
-            onProgress(-1.0, "Installation failed: ${error.message}")
+            onProgress(-1.0, "Kurulum başarısız: ${error.message}")
             false
         }
     }

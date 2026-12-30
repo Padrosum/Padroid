@@ -90,7 +90,7 @@ class MainActivity : FlutterActivity() {
         maybeAutoStartDesktop(intent)
     }
 
-    /** Optional "Auto-Start Linux Desktop" setting: open the chroot desktop whenever the app starts. */
+    /** Optional "Linux masaüstünü başlat" setting: open the chroot desktop whenever the app starts. */
     private fun maybeAutoStartDesktop(launchIntent: Intent) {
         // Home presses and the notification's Open action already launch the desktop.
         val isHomeLaunch = launchIntent.action == Intent.ACTION_MAIN && launchIntent.hasCategory(Intent.CATEGORY_HOME)
@@ -204,7 +204,7 @@ class MainActivity : FlutterActivity() {
                 Log.i(TAG, "Auto-setup: checking root...")
                 if (!chrootRuntime.hasRoot()) {
                     runOnUiThread {
-                        android.widget.Toast.makeText(this, "Auto-setup requires root", android.widget.Toast.LENGTH_LONG).show()
+                        android.widget.Toast.makeText(this, "Otomatik kurulum root ister", android.widget.Toast.LENGTH_LONG).show()
                     }
                     return@thread
                 }
@@ -222,7 +222,7 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     dlLatch.await()
-                    if (!dlOk) throw RuntimeException("Rootfs download failed")
+                    if (!dlOk) throw RuntimeException("Ubuntu indirilemedi")
 
                     Log.i(TAG, "Auto-setup: extracting rootfs...")
                     val exLatch = java.util.concurrent.CountDownLatch(1)
@@ -234,7 +234,7 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     exLatch.await()
-                    if (!exOk) throw RuntimeException("Rootfs extraction failed")
+                    if (!exOk) throw RuntimeException("Ubuntu açılamadı")
                 }
 
                 if (!chrootRuntime.isDesktopInstalled()) {
@@ -252,7 +252,7 @@ class MainActivity : FlutterActivity() {
                         onLog = {}
                     )
                     inLatch.await()
-                    if (!inOk) throw RuntimeException("Desktop installation failed")
+                    if (!inOk) throw RuntimeException("Masaüstü kurulamadı")
                 }
 
                 Log.i(TAG, "Auto-setup: launching desktop...")
@@ -267,7 +267,7 @@ class MainActivity : FlutterActivity() {
             } catch (e: Exception) {
                 Log.e(TAG, "Auto-setup failed", e)
                 runOnUiThread {
-                    android.widget.Toast.makeText(this, "Auto-setup failed: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(this, "Otomatik kurulum başarısız: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -297,10 +297,20 @@ class MainActivity : FlutterActivity() {
                         } else {
                             linuxRuntime.getInstalledDE()
                         },
+                        "installedInterfaces" to if (rooted) {
+                            if (chrootRuntime.isDesktopInstalled()) listOf("xfce4") else emptyList()
+                        } else {
+                            linuxRuntime.getInstalledInterfaces()
+                        },
                         "rootfsPath" to if (rooted) chrootRuntime.getRootfsPath() else "",
                         "rootfsSizeMB" to if (rooted) chrootRuntime.getRootfsSizeMB() else 0L
                     ))
                 }
+
+                "setActiveInterface" -> result.success(
+                    !chrootRuntime.hasRoot() &&
+                        linuxRuntime.setActiveInterface(call.argument<String>("de") ?: ""),
+                )
 
                 // ── Device Info ──
                 "getDeviceInfo" -> {
@@ -783,7 +793,7 @@ class MainActivity : FlutterActivity() {
                                 runOnUiThread {
                                     Toast.makeText(
                                         this@MainActivity,
-                                        "Native Linux setup failed. Check the setup log.",
+                                        "Linux kurulamadı. Kurulum günlüğüne bak.",
                                         Toast.LENGTH_LONG,
                                     ).show()
                                     result.success(false)
@@ -955,7 +965,7 @@ class MainActivity : FlutterActivity() {
                 homeDir = java.io.File(filesDir, "home"),
                 python = java.io.File(filesDir, "usr/bin/python3"),
             )
-            if (linuxRuntime.isRunning()) {
+            if (linuxRuntime.isRunning() && linuxRuntime.getInstalledDE() == "xfce4") {
                 linuxRuntime.executeCommand(
                     AndroidAppBridge.xfceDockCommand(this) +
                         " DISPLAY=:0 xfce4-panel -r >/dev/null 2>&1 || true",
@@ -986,7 +996,7 @@ class MainActivity : FlutterActivity() {
                 "onPackageOperationProgress",
                 mapOf(
                     "progress" to -1.0,
-                    "status" to "Previous package operation is still stopping. Try again.",
+                    "status" to "Önceki paket işlemi hâlâ duruyor. Yeniden dene.",
                 ),
             )
             result.success(false)
@@ -1022,7 +1032,7 @@ class MainActivity : FlutterActivity() {
                 runOnUiThread { result.success(ok) }
             } catch (error: Throwable) {
                 Log.e(TAG, "Package operation failed for $packageName", error)
-                progress(-1.0, error.message ?: "Package operation failed")
+                progress(-1.0, error.message ?: "Paket işlemi başarısız")
                 runOnUiThread { result.success(false) }
             } finally {
                 linuxRuntime.setInstallLogSink(null)
@@ -1108,7 +1118,7 @@ class MainActivity : FlutterActivity() {
 
     private fun requestDefaultLauncher() {
         if (isDefaultLauncher()) {
-            Toast.makeText(this, "DroidDesk is already the default launcher", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Padroid zaten ana ekran", Toast.LENGTH_SHORT).show()
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -1147,13 +1157,13 @@ class MainActivity : FlutterActivity() {
 
     private fun openHomeChooser() {
         val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        startActivity(Intent.createChooser(homeIntent, "Choose your Home app"))
+        startActivity(Intent.createChooser(homeIntent, "Ana ekran uygulamanı seç"))
     }
 
     private fun openHomeSettings() {
         Toast.makeText(
             this,
-            "Android requires you to select another default Home app",
+            "Android başka bir ana ekran seçmeni istiyor",
             Toast.LENGTH_LONG,
         ).show()
         startActivity(Intent(Settings.ACTION_HOME_SETTINGS))

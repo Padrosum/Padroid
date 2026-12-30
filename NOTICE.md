@@ -1,3 +1,13 @@
+# Padroid notices
+
+Padroid is a modified version of DroidDesk (<https://github.com/orailnoor/DroidDesk>),
+first changed in December 2026. Modifications copyright (C) 2026 Padros. Main changes: Turkish
+interface, new name, icon and application id, the choice between Xfce and Lomiri, the
+Lomiri session files in `app/android/app/src/main/assets/padroid`, `tools/lomiri-dokunma`,
+and a fix for package configuration prompts that stopped the setup.
+
+The original DroidDesk notices follow and remain in force.
+
 # DroidDesk notices
 
 Copyright (C) 2026 orailnoor and DroidDesk contributors.

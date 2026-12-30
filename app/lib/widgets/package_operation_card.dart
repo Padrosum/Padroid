@@ -134,12 +134,12 @@ class _PackageOperationCardState extends State<PackageOperationCard> {
   Widget _running(AppState state) {
     final value = state.packageProgress > 0 ? state.packageProgress : null;
     final verb = state.packageCancelling
-        ? 'Cancelling'
+        ? 'İptal ediliyor:'
         : state.packageRemoving
-            ? 'Removing'
+            ? 'Kaldırılıyor:'
             : state.isUpdatingAll
-                ? 'Updating'
-                : 'Installing';
+                ? 'Güncelleniyor:'
+                : 'Kuruluyor:';
     final log = state.packageLog
         .replaceAll(RegExp(r'\x1B\[[0-?]*[ -/]*[@-~]'), '')
         .split('\n')
@@ -190,7 +190,7 @@ class _PackageOperationCardState extends State<PackageOperationCard> {
                 _roundButton(
                   icon: Icons.close_rounded,
                   color: DroidTheme.error,
-                  tooltip: 'Cancel',
+                  tooltip: 'İptal',
                   busy: state.packageCancelling,
                   onTap: state.packageCancelling || state.packageRemoving
                       ? null
@@ -217,7 +217,7 @@ class _PackageOperationCardState extends State<PackageOperationCard> {
                   child: Row(
                     children: [
                       Text(
-                        _showLog ? 'Hide details' : 'Show details',
+                        _showLog ? 'Ayrıntıyı gizle' : 'Ayrıntıyı göster',
                         style: DroidTheme.bodySm.copyWith(
                           color: DroidTheme.primary,
                           fontWeight: FontWeight.w600,
@@ -288,8 +288,8 @@ class _PackageOperationCardState extends State<PackageOperationCard> {
                   const SizedBox(height: 2),
                   Text(
                     !result.isUpdateAll && success && !result.removed
-                        ? 'Find it in the desktop app menu'
-                        : 'Open the App Store for details',
+                        ? 'Masaüstü menüsünde bulursun'
+                        : 'Ayrıntı için mağazayı aç',
                     style: DroidTheme.bodySm,
                   ),
                 ],
@@ -304,7 +304,7 @@ class _PackageOperationCardState extends State<PackageOperationCard> {
             _roundButton(
               icon: Icons.close_rounded,
               color: DroidTheme.textMuted,
-              tooltip: 'Dismiss',
+              tooltip: 'Kapat',
               onTap: state.dismissPackageResult,
             ),
           ],

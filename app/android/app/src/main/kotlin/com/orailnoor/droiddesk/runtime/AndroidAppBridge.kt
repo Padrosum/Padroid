@@ -153,7 +153,7 @@ object AndroidAppBridge {
             listFiles()?.forEach { it.delete() }
         }
         val folders = listOf(
-            Triple("home", "Home folder", homePath),
+            Triple("home", "Ev klasörü", homePath),
             Triple("downloads", "Downloads", "$homePath/Downloads"),
             Triple("documents", "Documents", "$homePath/Documents"),
             Triple("pictures", "Pictures", "$homePath/Pictures"),
@@ -175,12 +175,12 @@ object AndroidAppBridge {
             )
         }
         listOf(
-            Triple("wifi", "Wi-Fi settings", "network-wireless"),
-            Triple("bluetooth", "Bluetooth settings", "bluetooth"),
-            Triple("display", "Display and brightness", "video-display"),
-            Triple("sound", "Sound and volume", "audio-volume-high"),
-            Triple("hotspot", "Mobile hotspot", "network-transmit-receive"),
-            Triple("battery", "Battery saver", "battery"),
+            Triple("wifi", "Wi-Fi ayarları", "network-wireless"),
+            Triple("bluetooth", "Bluetooth ayarları", "bluetooth"),
+            Triple("display", "Ekran ve parlaklık", "video-display"),
+            Triple("sound", "Ses", "audio-volume-high"),
+            Triple("hotspot", "Mobil erişim noktası", "network-transmit-receive"),
+            Triple("battery", "Pil tasarrufu", "battery"),
         ).forEach { (id, label, icon) ->
             File(appsDir, "droiddesk-setting-$id.desktop").writeText(
                 """

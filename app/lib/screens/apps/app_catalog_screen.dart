@@ -21,7 +21,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
     _FeaturedApp(
       'firefox',
       'Firefox',
-      'Fast, private desktop web browser.',
+      'Hızlı, gizliliğe önem veren tarayıcı.',
       Icons.public_rounded,
       Color(0xFFFF7139),
       iconNames: ['firefox'],
@@ -29,7 +29,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
     _FeaturedApp(
       'code-oss',
       'Code OSS',
-      'Powerful desktop code editor and IDE.',
+      'Güçlü kod düzenleyici.',
       Icons.code_rounded,
       Color(0xFF23A8F2),
       iconNames: ['vscode', 'code-oss'],
@@ -37,7 +37,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
     _FeaturedApp(
       'libreoffice',
       'LibreOffice',
-      'Documents, spreadsheets, and presentations.',
+      'Belge, tablo ve sunum.',
       Icons.description_rounded,
       Color(0xFF18A303),
       iconNames: ['libreoffice-startcenter', 'libreoffice-main'],
@@ -45,7 +45,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
     _FeaturedApp(
       'gimp',
       'GIMP',
-      'Professional image editing and design tools.',
+      'Resim düzenleme ve tasarım.',
       Icons.brush_rounded,
       Color(0xFF9A7654),
       iconNames: ['gimp'],
@@ -53,7 +53,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
     _FeaturedApp(
       'blender',
       'Blender',
-      'Complete open-source 3D creation suite.',
+      'Açık kaynaklı 3B tasarım programı.',
       Icons.view_in_ar_rounded,
       Color(0xFFF5792A),
       iconNames: ['blender'],
@@ -61,7 +61,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
     _FeaturedApp(
       'vlc',
       'VLC',
-      'Play almost every audio and video format.',
+      'Neredeyse her ses ve videoyu oynatır.',
       Icons.play_circle_rounded,
       Color(0xFFFF8800),
       iconNames: ['vlc'],
@@ -69,7 +69,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
     _FeaturedApp(
       'nodejs',
       'Node.js + npm',
-      'JavaScript runtime and package manager.',
+      'JavaScript ortamı ve paket yöneticisi.',
       Icons.javascript_rounded,
       Color(0xFF68A063),
       iconNames: [],
@@ -77,7 +77,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
     _FeaturedApp(
       'python',
       'Python',
-      'Popular programming language and tools.',
+      'Yaygın programlama dili ve araçları.',
       Icons.terminal_rounded,
       Color(0xFFFFD43B),
       iconNames: ['python'],
@@ -85,7 +85,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
     _FeaturedApp(
       'imagemagick',
       'ImageMagick',
-      'Image conversion and processing toolkit.',
+      'Resim dönüştürme ve işleme araçları.',
       Icons.image_rounded,
       DroidTheme.primaryLight,
       iconNames: ['display-im6.q16'],
@@ -204,16 +204,16 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Remove ${package.displayName}?'),
-        content: const Text('Dependent packages may also be affected.'),
+        title: Text('${package.displayName} kaldırılsın mı?'),
+        content: const Text('Buna bağlı paketler de etkilenebilir.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: const Text('Vazgeç'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Remove'),
+            child: const Text('Kaldır'),
           ),
         ],
       ),
@@ -285,13 +285,13 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               DroidPageHeader(
-                title: 'Linux App Store',
-                subtitle: 'Apps and tools for your desktop',
+                title: 'Linux Mağazası',
+                subtitle: 'Masaüstün için uygulama ve araçlar',
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
                 child: DroidSegmentedTabs(
-                  labels: const ['Featured', 'Browse', 'Updates', 'Installed'],
+                  labels: const ['Öne çıkan', 'Göz at', 'Güncel', 'Installed'],
                   icons: const [
                     Icons.auto_awesome_rounded,
                     Icons.search_rounded,
@@ -334,8 +334,8 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
       if (!state.hasRoot)
         const _FeaturedApp(
           'proot_debian',
-          'Debian Compatibility',
-          'Run packages unavailable in native repositories.',
+          'Debian uyumluluğu',
+          'Depolarda olmayan paketleri çalıştırır.',
           Icons.inventory_2_rounded,
           Color(0xFFD70A53),
           optional: true,
@@ -361,7 +361,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
       children: [
         _heroCard(hero, itemFor(hero), installerFor(hero)),
         const SizedBox(height: 26),
-        DroidSectionLabel('Popular apps'),
+        DroidSectionLabel('Sevilen uygulamalar'),
         const SizedBox(height: 10),
         DroidGroupCard(
           child: Column(
@@ -444,7 +444,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
           child: DroidSearchField(
             controller: _searchController,
-            hint: 'Search packages, apps and tools',
+            hint: 'Paket, uygulama ve araç ara',
             onChanged: (value) {
               setState(() {});
               _queueSearch(value);
@@ -459,8 +459,8 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
                   children: [
                     DroidEmptyCard(
                       icon: Icons.search_off_rounded,
-                      title: 'No matching packages',
-                      subtitle: 'Try another name or keyword.',
+                      title: 'Eşleşen paket yok',
+                      subtitle: 'Başka bir ad ya da sözcük dene.',
                     ),
                   ],
                 )
@@ -526,8 +526,8 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
                       children: [
                         Text(
                           _updates.isEmpty
-                              ? 'Up to date'
-                              : '${_updates.length} update${_updates.length == 1 ? '' : 's'}',
+                              ? 'Her şey güncel'
+                              : '${_updates.length} güncelleme',
                           style: DroidTheme.headingSm,
                         ),
                         const SizedBox(height: 2),
@@ -544,8 +544,8 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
                             Expanded(
                               child: Text(
                                 _checkingUpdates
-                                    ? 'Checking for updates…'
-                                    : 'Ready to install',
+                                    ? 'Güncelleme aranıyor…'
+                                    : 'Kurulmaya hazır',
                                 style: DroidTheme.bodySm,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -559,7 +559,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
                   if (_updates.isNotEmpty) ...[
                     const SizedBox(width: 10),
                     _capsule(
-                      label: 'Update all',
+                      label: 'Hepsini güncelle',
                       compact: true,
                       color: DroidTheme.primary,
                       filled: true,
@@ -572,7 +572,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
           ),
           if (_updates.isNotEmpty) ...[
             const SizedBox(height: 26),
-            DroidSectionLabel('Available updates'),
+            DroidSectionLabel('Güncellemeler'),
             const SizedBox(height: 10),
             DroidGroupCard(
               child: Column(
@@ -631,7 +631,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
           active
               ? _actionButton(package)
               : _capsule(
-                  label: 'Update',
+                  label: 'Güncelle',
                   color: DroidTheme.primary,
                   onTap: busy ? null : () => _updateOne(package),
                 ),
@@ -651,7 +651,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
         children: [
           Row(
             children: [
-              DroidSectionLabel('Installed packages'),
+              DroidSectionLabel('Kurulu paketler'),
               const Spacer(),
               if (_installedPackages.isNotEmpty)
                 Text('${_installedPackages.length}', style: DroidTheme.bodySm),
@@ -661,8 +661,8 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
           if (_installedPackages.isEmpty)
             DroidEmptyCard(
               icon: Icons.inventory_2_outlined,
-              title: 'Nothing installed yet',
-              subtitle: 'Apps you install from Featured or Browse show up here.',
+              title: 'Henüz bir şey kurulmadı',
+              subtitle: 'Mağazadan kurdukların burada görünür.',
             )
           else
             DroidGroupCard(
@@ -706,7 +706,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
     final color = featured?.color ?? _categoryColor(package.section);
     final meta = [
       if (package.version.isNotEmpty) package.version,
-      package.gui ? 'GUI app' : package.section,
+      package.gui ? 'Pencereli uygulama' : package.section,
     ].where((e) => e.isNotEmpty).join(' · ');
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
@@ -734,7 +734,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
                 const SizedBox(height: 2),
                 Text(
                   package.description.isEmpty
-                      ? 'Linux package'
+                      ? 'Linux paketi'
                       : package.description,
                   style: DroidTheme.bodySm,
                   maxLines: 1,
@@ -778,7 +778,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
             Row(
               children: [
                 Text(
-                  appState.packageCancelling ? 'Cancelling…' : 'Installing…',
+                  appState.packageCancelling ? 'İptal ediliyor…' : 'Kuruluyor…',
                   style: DroidTheme.bodySm.copyWith(fontWeight: FontWeight.w600),
                 ),
                 const Spacer(),
@@ -837,7 +837,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
     }
     if (installed && allowRemove && package.removable) {
       return _capsule(
-        label: 'Remove',
+        label: 'Kaldır',
         color: DroidTheme.error,
         onTap: busy ? null : () => _remove(package),
       );
@@ -882,7 +882,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
             const Icon(Icons.check_rounded, size: 15, color: DroidTheme.accent),
             const SizedBox(width: 4),
             Text(
-              'Installed',
+              'Kurulu',
               style: DroidTheme.label.copyWith(
                 color: DroidTheme.accent,
                 letterSpacing: 0.1,
@@ -893,7 +893,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
       );
     }
     return _capsule(
-      label: 'Get',
+      label: 'Kur',
       color: DroidTheme.primary,
       filled: prominent,
       onTap: busy

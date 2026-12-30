@@ -155,6 +155,13 @@ class DroidDeskPlatform {
     return result as bool? ?? false;
   }
 
+  static Future<bool> setActiveInterface(String de) async {
+    return await _channel.invokeMethod<bool>('setActiveInterface', {
+          'de': de,
+        }) ??
+        false;
+  }
+
   // ── Root / chroot support ──
 
   static Future<bool> checkRoot() async {

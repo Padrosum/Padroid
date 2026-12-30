@@ -4,6 +4,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:droiddesk/theme/droid_theme.dart';
 import 'package:droiddesk/screens/setup/setup_progress.dart';
 import 'package:droiddesk/state/app_state.dart';
+import 'package:droiddesk/widgets/interface_choice.dart';
 import 'package:droiddesk/widgets/update_sheet.dart';
 
 class WelcomeScreen extends StatelessWidget {
@@ -30,8 +31,8 @@ class WelcomeScreen extends StatelessWidget {
                   child: IconButton(
                     onPressed: () => state.toggleThemeMode(),
                     tooltip: state.isDarkMode
-                        ? 'Switch to Light Theme'
-                        : 'Switch to Dark Theme',
+                        ? 'Açık temaya geç'
+                        : 'Koyu temaya geç',
                     icon: Icon(
                       state.isDarkMode
                           ? Icons.light_mode_rounded
@@ -40,7 +41,7 @@ class WelcomeScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                const Spacer(flex: 2),
+                const Spacer(),
                 Container(
                       width: 82,
                       height: 82,
@@ -68,9 +69,9 @@ class WelcomeScreen extends StatelessWidget {
                       begin: const Offset(0.92, 0.92),
                       curve: Curves.easeOutCubic,
                     ),
-                const SizedBox(height: 34),
+                const SizedBox(height: 24),
                 Text(
-                      'Your desktop.\nNow on Android.',
+                      'Linux’un\nartık cebinde.',
                       style: DroidTheme.headingXl,
                     )
                     .animate()
@@ -78,25 +79,16 @@ class WelcomeScreen extends StatelessWidget {
                     .slideY(begin: 0.08, curve: Curves.easeOutCubic),
                 const SizedBox(height: 18),
                 Text(
-                  'A complete Desktop Environment that runs locally on your phone.',
+                  'Telefonunda çalışan gerçek bir Linux. Önce arayüzünü seç.',
                   style: DroidTheme.bodyLg,
                 ).animate().fadeIn(delay: 180.ms, duration: 450.ms),
                 const SizedBox(height: 28),
-                _Feature(
-                  icon: Icons.lock_outline_rounded,
-                  text: 'Private and local',
-                ),
-                const SizedBox(height: 14),
-                _Feature(
-                  icon: Icons.bolt_rounded,
-                  text: 'Optimized for your GPU',
-                ),
-                const SizedBox(height: 14),
-                _Feature(
-                  icon: Icons.desktop_mac_outlined,
-                  text: 'Desktop Environment, ready to work',
-                ),
-                const Spacer(flex: 4),
+                InterfaceChoice(
+                  selected: state.selectedInterface,
+                  onChanged: state.selectInterface,
+                  rooted: state.hasRoot,
+                ).animate().fadeIn(delay: 260.ms, duration: 450.ms),
+                const Spacer(flex: 3),
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
@@ -105,12 +97,12 @@ class WelcomeScreen extends StatelessWidget {
                         builder: (_) => const SetupProgressScreen(),
                       ),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text('Set Up Desktop Environment'),
-                        SizedBox(width: 8),
-                        Icon(Icons.arrow_forward_rounded, size: 19),
+                        Text('${state.selectedInterface.title} kur'),
+                        const SizedBox(width: 8),
+                        const Icon(Icons.arrow_forward_rounded, size: 19),
                       ],
                     ),
                   ),
@@ -118,7 +110,7 @@ class WelcomeScreen extends StatelessWidget {
                 const SizedBox(height: 14),
                 Center(
                   child: Text(
-                    'Ubuntu tools · Desktop Environment',
+                    'Öbürünü sonra da ekleyebilirsin.',
                     style: DroidTheme.bodySm,
                   ),
                 ),
@@ -127,35 +119,6 @@ class WelcomeScreen extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _Feature extends StatelessWidget {
-  final IconData icon;
-  final String text;
-
-  const _Feature({required this.icon, required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            color: DroidTheme.primary.withValues(alpha: 0.12),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(icon, size: 17, color: DroidTheme.primary),
-        ),
-        const SizedBox(width: 13),
-        Text(
-          text,
-          style: DroidTheme.bodyMd.copyWith(color: DroidTheme.textPrimary),
-        ),
-      ],
     );
   }
 }

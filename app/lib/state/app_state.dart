@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:droiddesk/models/linux_interface.dart';
 import 'package:droiddesk/services/platform_bridge.dart';
 import 'package:droiddesk/services/update_service.dart';
 import 'package:droiddesk/theme/droid_theme.dart';
@@ -16,7 +17,9 @@ class AppState extends ChangeNotifier {
   String _installedDistro = '';
   String _installedDE = '';
   String _selectedDistro = 'ubuntu';
-  static const String _selectedDE = 'xfce4';
+  LinuxInterface _selectedInterface = LinuxInterface.xfce;
+  Set<String> _installedInterfaces = {};
+  String get _selectedDE => _selectedInterface.id;
   int _setupStep = 0; // 0=welcome, 1=distro, 2=de, 3=install, 4=done
 
   // ── Download/Install Progress ──
@@ -38,7 +41,7 @@ class AppState extends ChangeNotifier {
 
   // Terminal history
   final List<String> _terminalOutput = [
-    'DroidDesk Linux Terminal\nType commands below.\n',
+    'Padroid Linux uçbirimi\nKomutlarını aşağıya yaz.\n',
   ];
   List<String> get terminalOutput => _terminalOutput;
 
@@ -67,6 +70,14 @@ class AppState extends ChangeNotifier {
   String get installedDE => _installedDE;
   String get selectedDistro => _selectedDistro;
   String get selectedDE => _selectedDE;
+  LinuxInterface get selectedInterface => _selectedInterface;
+  Set<String> get installedInterfaces => _installedInterfaces;
+  LinuxInterface get activeInterface => LinuxInterface.fromId(_installedDE);
+
+  /// Seçilen arayüzün kurulumu tamam mı? İkinci arayüz kurulurken
+  /// [isSetupComplete] zaten doğrudur; ilerleme ekranı buna bakar.
+  bool get isSelectedInstalled =>
+      _isBootstrapped && _installedInterfaces.contains(_selectedDE);
   int get setupStep => _setupStep;
   double get downloadProgress => _downloadProgress;
   String get downloadStatus => _downloadStatus;
@@ -94,7 +105,7 @@ class AppState extends ChangeNotifier {
     if (vendor.contains('adreno')) return 'Adreno (Snapdragon)';
     if (vendor.contains('mali')) return 'Mali (MediaTek/Exynos)';
     if (vendor.contains('powervr')) return 'PowerVR';
-    return 'Unknown GPU';
+    return 'Bilinmeyen GPU';
   }
 
   // ── Initialization ──
@@ -261,6 +272,10 @@ class AppState extends ChangeNotifier {
       _hasRoot = status['hasRoot'] == true;
       _installedDistro = status['distro']?.toString() ?? '';
       _installedDE = status['installedDE']?.toString() ?? '';
+      _installedInterfaces = {
+        ...?(status['installedInterfaces'] as List?)?.map((e) => e.toString()),
+        if (_installedDE.isNotEmpty) _installedDE,
+      };
 
       if (_installedDE.isNotEmpty) {
         await refreshOptionalApps();
@@ -268,7 +283,7 @@ class AppState extends ChangeNotifier {
 
       notifyListeners();
     } catch (e) {
-      _errorMessage = 'Failed to get runtime status: $e';
+      _errorMessage = 'Sistem durumu okunamadı: $e';
       notifyListeners();
     }
   }
@@ -293,6 +308,20 @@ class AppState extends ChangeNotifier {
     _setupStep = step;
     _errorMessage = null;
     notifyListeners();
+  }
+
+  void selectInterface(LinuxInterface value) {
+    _selectedInterface = value;
+    _errorMessage = null;
+    notifyListeners();
+  }
+
+  /// Kurulu iki arayüzden hangisinin açılacağını değiştirir.
+  Future<bool> activateInterface(LinuxInterface value) async {
+    final ok = await DroidDeskPlatform.setActiveInterface(value.id);
+    if (ok) _selectedInterface = value;
+    await refreshStatus();
+    return ok;
   }
 
   Future<void> setAutoStartDesktop(bool value) async {
@@ -331,7 +360,7 @@ class AppState extends ChangeNotifier {
       _setupStep = 4;
       notifyListeners();
     } catch (e) {
-      _errorMessage = 'Setup failed: $e';
+      _errorMessage = 'Kurulum başarısız: $e';
       _isDownloading = false;
       _isExtracting = false;
       _isInstallingDE = false;
@@ -342,13 +371,13 @@ class AppState extends ChangeNotifier {
   Future<void> _runNativeSetup() async {
     _isExtracting = true;
     _extractProgress = 0.0;
-    _extractStatus = 'Extracting native Termux bootstrap...';
+    _extractStatus = 'Temel sistem açılıyor...';
     _statusMessage = _extractStatus;
     notifyListeners();
     await DroidDeskPlatform.setupBootstrap();
 
     _extractProgress = 0.08;
-    _extractStatus = 'Bootstrap environment ready';
+    _extractStatus = 'Temel sistem hazır';
     _statusMessage = _extractStatus;
     _isInstallingDE = true;
     notifyListeners();
@@ -356,7 +385,7 @@ class AppState extends ChangeNotifier {
       de: _selectedDE,
     );
     if (!installed) {
-      throw StateError('Native Termux package installation failed');
+      throw StateError('Paketler kurulamadı. Bağlantını denetleyip yeniden dene.');
     }
     _isExtracting = false;
     _isInstallingDE = false;
@@ -365,31 +394,31 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _runChrootSetup() async {
-    _statusMessage = 'Downloading Ubuntu rootfs...';
+    _statusMessage = 'Ubuntu indiriliyor...';
     _isDownloading = true;
     _downloadProgress = 0.0;
     notifyListeners();
     if (!await DroidDeskPlatform.downloadRootfs(_selectedDistro)) {
       throw StateError(
-        'Ubuntu download failed. Check your connection and retry.',
+        'Ubuntu indirilemedi. Bağlantını denetleyip yeniden dene.',
       );
     }
 
     _isDownloading = false;
     _isExtracting = true;
     _extractProgress = 0.0;
-    _statusMessage = 'Extracting rootfs...';
+    _statusMessage = 'Ubuntu açılıyor...';
     notifyListeners();
     if (!await DroidDeskPlatform.extractRootfs()) {
-      throw StateError('Ubuntu filesystem extraction failed');
+      throw StateError('Ubuntu dosyaları açılamadı');
     }
 
     _statusMessage =
-        'Installing desktop environment (this may take a while)...';
+        'Masaüstü kuruluyor (biraz sürebilir)...';
     _isInstallingDE = true;
     notifyListeners();
     if (!await DroidDeskPlatform.installDesktopEnvironment(_selectedDE)) {
-      throw StateError('Desktop Essentials package installation failed');
+      throw StateError('Masaüstü paketleri kurulamadı');
     }
     _isExtracting = false;
     _isInstallingDE = false;
@@ -409,20 +438,20 @@ class AppState extends ChangeNotifier {
     try {
       _isExtracting = true;
       _extractProgress = 0.0;
-      _statusMessage = 'Installing Desktop Environment...';
+      _statusMessage = 'Masaüstü kuruluyor...';
       _errorMessage = null;
       notifyListeners();
 
       if (_hasRoot) {
         if (!await DroidDeskPlatform.installDesktopEnvironment(_selectedDE)) {
-          throw StateError('Desktop Essentials package installation failed');
+          throw StateError('Masaüstü paketleri kurulamadı');
         }
       } else {
         final installed = await DroidDeskPlatform.installDesktopNative(
           de: _selectedDE,
         );
         if (!installed) {
-          throw StateError('Native Termux package installation failed');
+          throw StateError('Paketler kurulamadı. Bağlantını denetleyip yeniden dene.');
         }
       }
 
@@ -430,7 +459,7 @@ class AppState extends ChangeNotifier {
       _isInstallingDE = false;
       await refreshStatus();
     } catch (e) {
-      _errorMessage = 'Installation failed: $e';
+      _errorMessage = 'Kurulum başarısız: $e';
       _isExtracting = false;
       _isInstallingDE = false;
       notifyListeners();
@@ -452,7 +481,7 @@ class AppState extends ChangeNotifier {
     if (_installingOptionalApp != null) return false;
     _installingOptionalApp = appId;
     _optionalInstallProgress = 0.0;
-    _optionalInstallStatus = 'Preparing installation...';
+    _optionalInstallStatus = 'Kurulum hazırlanıyor...';
     _optionalInstallLog = '';
     notifyListeners();
 
@@ -535,7 +564,7 @@ class AppState extends ChangeNotifier {
       if (release == null && manual) DroidDeskPlatform.cleanupUpdates();
     } catch (error) {
       if (manual) {
-        _updateError = 'Could not reach GitHub. Check your connection.';
+        _updateError = 'GitHub’a ulaşılamadı. Bağlantını denetle.';
         _updateErrorCode = 'network';
       }
     } finally {
@@ -575,9 +604,9 @@ class AppState extends ChangeNotifier {
         _updateError = switch (_updateErrorCode) {
           'cancelled' => null,
           'signature_mismatch' =>
-            'This release is signed with a different key. Install it once from the release page.',
-          'size_mismatch' || 'network' => 'The download did not finish. Check your connection and try again.',
-          _ => result['message']?.toString() ?? 'The update could not be downloaded.',
+            'Bu sürüm başka bir anahtarla imzalı. Bir kez sürüm sayfasından elle kur.',
+          'size_mismatch' || 'network' => 'İndirme yarım kaldı. Bağlantını denetleyip yeniden dene.',
+          _ => result['message']?.toString() ?? 'Güncelleme indirilemedi.',
         };
         notifyListeners();
         return false;
@@ -588,7 +617,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     final opened = await DroidDeskPlatform.installUpdate(path);
     if (!opened) {
-      _updateError = 'Could not open the installer.';
+      _updateError = 'Kurucu açılamadı.';
       _updateErrorCode = 'installer';
       notifyListeners();
     }
@@ -657,7 +686,7 @@ class AppState extends ChangeNotifier {
     _packageRemoving = removing;
     _packageCancelling = false;
     _packageProgress = 0;
-    _packageStatus = removing ? 'Preparing removal...' : 'Preparing $displayName...';
+    _packageStatus = removing ? 'Kaldırma hazırlanıyor...' : '$displayName hazırlanıyor...';
     _packageLog = '';
     notifyListeners();
   }
@@ -718,7 +747,7 @@ class AppState extends ChangeNotifier {
   Future<bool> updateAllPackages() async {
     if (_activePackage != null) return false;
     _startPackageOperation(updatesOperation, 'packages', const [], removing: false);
-    _packageStatus = 'Checking for updates...';
+    _packageStatus = 'Güncelleme aranıyor...';
     var ok = false;
     try {
       ok = await DroidDeskPlatform.upgradeAllPackages();
@@ -730,7 +759,7 @@ class AppState extends ChangeNotifier {
   Future<void> cancelPackageOperation() async {
     if (_activePackage == null || _packageCancelling || _packageRemoving) return;
     _packageCancelling = true;
-    _packageStatus = 'Cancelling installation...';
+    _packageStatus = 'Kurulum iptal ediliyor...';
     notifyListeners();
     await DroidDeskPlatform.cancelNativePackageOperation();
   }
@@ -752,18 +781,18 @@ class AppState extends ChangeNotifier {
     try {
       _errorMessage = null;
       final started = await DroidDeskPlatform.startLinux(
-        de: _selectedDE,
+        de: _installedDE.isEmpty ? _selectedDE : _installedDE,
         mode: mode,
         width: width,
         height: height,
       );
       if (!started) {
-        throw StateError('Linux runtime is not ready');
+        throw StateError('Linux ortamı hazır değil');
       }
       _isRunning = true;
       notifyListeners();
     } catch (e) {
-      _errorMessage = 'Failed to start: $e';
+      _errorMessage = 'Başlatılamadı: $e';
       notifyListeners();
     }
   }
@@ -772,7 +801,7 @@ class AppState extends ChangeNotifier {
     try {
       await DroidDeskPlatform.launchDesktopActivity();
     } catch (e) {
-      _errorMessage = 'Failed to launch desktop activity: $e';
+      _errorMessage = 'Masaüstü ekranı açılamadı: $e';
       notifyListeners();
     }
   }
@@ -783,7 +812,7 @@ class AppState extends ChangeNotifier {
       _isRunning = false;
       notifyListeners();
     } catch (e) {
-      _errorMessage = 'Failed to stop: $e';
+      _errorMessage = 'Durdurulamadı: $e';
       notifyListeners();
     }
   }
@@ -824,7 +853,7 @@ class AppState extends ChangeNotifier {
 
   void clearTerminal() {
     _terminalOutput.clear();
-    _terminalOutput.add('DroidDesk Linux Terminal\nType commands below.\n');
+    _terminalOutput.add('Padroid Linux uçbirimi\nKomutlarını aşağıya yaz.\n');
     notifyListeners();
   }
 
@@ -864,13 +893,13 @@ class PackageOperationResult {
 
   String get message => isUpdateAll
       ? (cancelled
-          ? 'Update cancelled'
+          ? 'Güncelleme iptal edildi'
           : ok
-              ? 'Packages updated'
-              : 'Some updates failed')
+              ? 'Paketler güncellendi'
+              : 'Bazı güncellemeler başarısız')
       : cancelled
-      ? '$displayName installation cancelled'
+      ? '$displayName kurulumu iptal edildi'
       : removed
-          ? (ok ? '$displayName removed' : 'Could not remove $displayName')
-          : (ok ? '$displayName installed' : '$displayName installation failed');
+          ? (ok ? '$displayName kaldırıldı' : '$displayName kaldırılamadı')
+          : (ok ? '$displayName kuruldu' : '$displayName kurulamadı');
 }

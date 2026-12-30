@@ -23,7 +23,15 @@ class LinuxRuntime(private val context: Context) {
         private const val BOOTSTRAP_MARKER = ".bootstrap_extracted"
         private const val SHEBANG_MARKER = ".relocated_text_paths_v4"
         private const val ELF_PATCH_MARKER = ".elf_runpaths_patched"
+        /** Seçili arayüz: "xfce4" ya da "lomiri". */
         private const val DE_MARKER = ".de_installed"
+        private const val XFCE_MARKER = ".xfce_installed"
+        private const val LOMIRI_MARKER = ".lomiri_installed"
+        const val LOMIRI = "lomiri"
+        private const val LOMIRI_READY = "lomiri-hazir"
+        private const val LOMIRI_PULSE = "padroid-pulse"
+        private const val LOMIRI_HOME = "opt/padroid"
+        private val LOMIRI_FILES = listOf("kur.sh", "oturum.sh", "oturum-bus.conf", "systemd1.py", "saat.py", "dokunma.so")
 
         // ELF64 constants
         private const val ELFMAG0: Byte = 0x7f
@@ -111,9 +119,10 @@ class LinuxRuntime(private val context: Context) {
     /** Qualcomm exposes the Adreno render device through KGSL on Android. */
     private fun hasAdrenoGpu(): Boolean = File("/dev/kgsl-3d0").exists()
 
-    // The non-root product ships one supported, touch-tuned desktop.
-    // Ignore legacy callers that may still request an older DE option.
-    private fun normalizedDesktop(@Suppress("UNUSED_PARAMETER") desktopEnv: String): String = "xfce4"
+    // Two interfaces ship: Xfce (Termux packages) and Lomiri (inside PRoot Debian).
+    // Legacy callers that still request an older DE option get Xfce.
+    private fun normalizedDesktop(desktopEnv: String): String =
+        if (desktopEnv == LOMIRI) LOMIRI else "xfce4"
 
     // ── Status ──
 
@@ -132,6 +141,21 @@ class LinuxRuntime(private val context: Context) {
         // package transaction. Only the marker written at the end of the complete
         // setup flow means the runtime is ready to launch.
         return ""
+    }
+
+    fun getInstalledInterfaces(): List<String> = buildList {
+        // Installs made before the interface choice existed only have DE_MARKER.
+        if (File(prefixDir, XFCE_MARKER).exists() || getInstalledDE() == "xfce4") add("xfce4")
+        if (File(prefixDir, LOMIRI_MARKER).exists() && debianRootfsDir() != null) add(LOMIRI)
+    }
+
+    /** Chooses which installed interface the next session opens. */
+    fun setActiveInterface(desktopEnv: String): Boolean {
+        val installed = getInstalledInterfaces()
+        if (desktopEnv !in installed || isRunning()) return false
+        if ("xfce4" in installed) File(prefixDir, XFCE_MARKER).writeText("1\n")
+        File(prefixDir, DE_MARKER).writeText(desktopEnv)
+        return true
     }
 
     fun getGraphicsMode(): String {
@@ -250,6 +274,68 @@ class LinuxRuntime(private val context: Context) {
         File(prefixDir, "var/lib/proot-distro/installed-rootfs/debian/etc/os-release"),
     )
 
+    private fun debianRootfsDir(): File? = listOf(
+        "var/lib/proot-distro/containers/debian/rootfs",
+        "var/lib/proot-distro/installed-rootfs/debian",
+    ).map { File(prefixDir, it) }.firstOrNull { File(it, "usr/lib/os-release").exists() }
+
+    // ── Lomiri (Ubuntu Phone) ──
+
+    /** Copies the session files on every use, so an app update also updates them. */
+    private fun writeLomiriFiles(): Boolean {
+        val target = File(debianRootfsDir() ?: return false, LOMIRI_HOME).apply { mkdirs() }
+        LOMIRI_FILES.forEach { name ->
+            context.assets.open("padroid/$name").use { input ->
+                File(target, name).outputStream().use { input.copyTo(it) }
+            }
+            File(target, name).setExecutable(true, false)
+        }
+        return true
+    }
+
+    /** Shell command that runs [script] from /opt/padroid inside the Debian guest. */
+    private fun debianCommand(script: String, env: Map<String, String> = emptyMap()): String {
+        val variables = mapOf(
+            "PROOT_TMP_DIR" to "${tmpDir.absolutePath}/proot",
+            "PROOT_LOADER" to File(prefixDir, "libexec/proot/loader").absolutePath,
+            "PROOT_LOADER_32" to File(prefixDir, "libexec/proot/loader32").absolutePath,
+        ) + env
+        val options = variables.entries.joinToString(" ") { "--env ${it.key}='${it.value}'" }
+        return "mkdir -p '${tmpDir.absolutePath}/proot'; export TMPDIR='${tmpDir.absolutePath}'; " +
+            "exec '${File(binDir, "proot-distro").absolutePath}' login debian " +
+            "--bind '${tmpDir.absolutePath}:/tmp' $options -- bash /$LOMIRI_HOME/$script"
+    }
+
+    private fun installLomiri(onProgress: ((Double, String) -> Unit)?): Boolean {
+        val debianProgress: (Double, String) -> Unit = { value, status ->
+            onProgress?.invoke(0.40 + value.coerceIn(0.0, 1.0) * 0.15, status)
+        }
+        if (!isMinimalDebianInstalled() && !installMinimalDebian(debianProgress)) return false
+        if (!writeLomiriFiles()) return false
+
+        // kur.sh prints "PADROID <percent> <message>"; chunks may split a line.
+        val pending = StringBuilder()
+        val result = executeCommand(debianCommand("kur.sh")) { chunk ->
+            pending.append(chunk)
+            while (true) {
+                val end = pending.indexOf("\n")
+                if (end < 0) break
+                val line = pending.substring(0, end).trim()
+                pending.delete(0, end + 1)
+                val parts = line.split(" ", limit = 3)
+                val percent = parts.getOrNull(1)?.toIntOrNull()
+                if (parts[0] == "PADROID" && percent != null) {
+                    onProgress?.invoke(0.55 + percent / 100.0 * 0.44, parts.getOrElse(2) { "" })
+                }
+            }
+        }
+        if (result.startsWith("Error:")) {
+            Log.e(TAG, "Lomiri installation inside Debian failed")
+            return false
+        }
+        return true
+    }
+
     // ── Bootstrap ──
 
     fun setupBootstrap() {
@@ -326,7 +412,7 @@ class LinuxRuntime(private val context: Context) {
         // Copy prebuilt socket hook from jniLibs to prefix/lib
         ensureSocketHookPrebuilt()
 
-        marker.writeText("DroidDesk native bootstrap\n")
+        marker.writeText("Padroid native bootstrap\n")
         tmpZip.delete()
         Log.i(TAG, "Bootstrap extraction complete")
     }
@@ -1156,7 +1242,7 @@ class LinuxRuntime(private val context: Context) {
         progress: Double = 0.72,
     ): Boolean {
         if (!isDpkgPackageInstalled("mesa")) {
-            onProgress?.invoke(progress, "Installing Mesa graphics runtime...")
+            onProgress?.invoke(progress, "Mesa çizim ortamı kuruluyor...")
             // libc++ too: apt keeps an older installed copy, which Mesa can't load against.
             if (!installPackageGroup("pkg install -y mesa libc++")) {
                 Log.e(TAG, "Mesa graphics runtime installation failed")
@@ -1164,7 +1250,7 @@ class LinuxRuntime(private val context: Context) {
             }
         }
         if (mesaNeedsNewerLibcxx()) {
-            onProgress?.invoke(progress, "Updating the C++ runtime for graphics...")
+            onProgress?.invoke(progress, "Çizim için C++ kitaplığı güncelleniyor...")
             Log.w(TAG, "Mesa needs a newer libc++ than installed; upgrading it")
             if (!installPackageGroup("pkg install -y libc++") || mesaNeedsNewerLibcxx()) {
                 Log.e(TAG, "libc++ is still too old for Mesa; OpenGL will be unavailable")
@@ -1177,7 +1263,7 @@ class LinuxRuntime(private val context: Context) {
                 "share/vulkan/icd.d/freedreno_icd.aarch64.json",
             )
             if (!isDpkgPackageInstalled("mesa-vulkan-icd-freedreno") || !freedrenoIcd.exists()) {
-                onProgress?.invoke(progress, "Installing Adreno Turnip acceleration...")
+                onProgress?.invoke(progress, "Adreno Turnip hızlandırması kuruluyor...")
                 if (!installPackageGroup("pkg install -y mesa-vulkan-icd-freedreno")) {
                     Log.e(TAG, "Adreno Turnip/Freedreno installation failed")
                     return false
@@ -1359,7 +1445,7 @@ class LinuxRuntime(private val context: Context) {
         if (installAndRecover()) return true
         if (packageOperationCancelled) return false
 
-        onProgress?.invoke(retryProgress, "Refreshing package repositories and retrying...")
+        onProgress?.invoke(retryProgress, "Paket depoları yenilenip yeniden deneniyor...")
         // apt may update main/X11 successfully while a third-party repository is
         // temporarily inconsistent. Retrying is still useful with those newly
         // refreshed lists and apt's last verified TUR index.
@@ -1428,7 +1514,7 @@ class LinuxRuntime(private val context: Context) {
     private fun installMinimalDebian(
         onProgress: ((Double, String) -> Unit)? = null,
     ): Boolean {
-        onProgress?.invoke(0.12, "Installing lightweight PRoot runtime...")
+        onProgress?.invoke(0.12, "PRoot kuruluyor...")
         if (!installOptionalPackages(listOf("proot", "proot-distro"), onProgress, 0.28)) {
             return false
         }
@@ -1444,19 +1530,21 @@ class LinuxRuntime(private val context: Context) {
             // Remove an interrupted extraction so proot-distro can safely retry.
             File(prefixDir, "var/lib/proot-distro/containers/debian").deleteRecursively()
             File(prefixDir, "var/lib/proot-distro/installed-rootfs/debian").deleteRecursively()
-            onProgress?.invoke(0.38, "Downloading minimal Debian base system...")
-            if (executeCommand("proot-distro install debian").startsWith("Error:")) {
+            onProgress?.invoke(0.38, "Debian temel sistemi indiriliyor...")
+            // Lomiri needs Debian 13. Older proot-distro releases do not know -n.
+            if (executeCommand("proot-distro install -n debian debian:13 || proot-distro install debian")
+                    .startsWith("Error:")) {
                 Log.e(TAG, "Minimal Debian rootfs installation failed")
                 return false
             }
         }
 
-        onProgress?.invoke(0.9, "Creating Debian shell shortcut...")
+        onProgress?.invoke(0.9, "Debian kısayolu hazırlanıyor...")
         writeDebianLauncher()
 
         // The downloaded archive is not needed after extraction.
         clearProotDownloadCache()
-        onProgress?.invoke(1.0, "Minimal Debian compatibility is ready")
+        onProgress?.invoke(1.0, "Debian hazır")
         return isMinimalDebianInstalled()
     }
 
@@ -1467,8 +1555,9 @@ class LinuxRuntime(private val context: Context) {
         val selectedDesktop = normalizedDesktop(desktopEnv)
         val marker = File(prefixDir, DE_MARKER)
 
-        if (getInstalledDE() == selectedDesktop) {
-            onProgress?.invoke(1.0, "$selectedDesktop is already installed")
+        if (selectedDesktop in getInstalledInterfaces()) {
+            setActiveInterface(selectedDesktop)
+            onProgress?.invoke(1.0, "$selectedDesktop zaten kurulu")
             Log.i(TAG, "$selectedDesktop desktop environment already installed")
             return true
         }
@@ -1481,7 +1570,7 @@ class LinuxRuntime(private val context: Context) {
         patchShebangs()
         patchElfRunpaths(prefixDir)
         compileSocketHook()
-        onProgress?.invoke(0.12, "Configuring X11 and TUR repositories...")
+        onProgress?.invoke(0.12, "X11 ve TUR depoları ayarlanıyor...")
 
         // Install the x11/tur repository packages. Their postinst scripts run
         // `apt update`, which triggers SIGSYS under the app's seccomp filter, so we
@@ -1491,7 +1580,7 @@ class LinuxRuntime(private val context: Context) {
             Log.e(TAG, "Failed to install x11-repo/tur-repo")
             return false
         }
-        onProgress?.invoke(0.24, "Updating native package database...")
+        onProgress?.invoke(0.24, "Paket listesi güncelleniyor...")
 
         // Finish configuring anything left over from a previous run, then install
         // the desktop, GPU drivers, and build tools. Each install is followed by a
@@ -1504,14 +1593,24 @@ class LinuxRuntime(private val context: Context) {
             Log.e(TAG, "pkg update failed")
             return false
         }
-        onProgress?.invoke(0.34, "Installing X11 and audio packages...")
+        onProgress?.invoke(0.34, "X11 ve ses paketleri kuruluyor...")
         // DroidDesk embeds the X server, so termux-x11-nightly is deliberately
         // not installed. All desktops connect to the service's DISPLAY=:0.
         if (!installPackageGroup("pkg install -y xorg-xrandr pulseaudio xclip")) {
             Log.e(TAG, "Native X11 runtime package install failed")
             return false
         }
-        onProgress?.invoke(0.46, "Installing $selectedDesktop desktop packages...")
+
+        if (selectedDesktop == LOMIRI) {
+            if (!installLomiri(onProgress)) return false
+            if (getInstalledDE() == "xfce4") File(prefixDir, XFCE_MARKER).writeText("1\n")
+            File(prefixDir, LOMIRI_MARKER).writeText("1\n")
+            marker.writeText(LOMIRI)
+            onProgress?.invoke(1.0, "Ubuntu Phone kurulumu bitti")
+            Log.i(TAG, "Lomiri installation complete")
+            return true
+        }
+        onProgress?.invoke(0.46, "$selectedDesktop masaüstü paketleri kuruluyor...")
 
         val desktopPackages =
             "xfce4 xfce4-terminal xfce4-whiskermenu-plugin xfce4-notifyd thunar mousepad devilspie2"
@@ -1519,25 +1618,26 @@ class LinuxRuntime(private val context: Context) {
             Log.e(TAG, "$selectedDesktop package install failed")
             return false
         }
-        onProgress?.invoke(0.70, "Configuring graphics for this device...")
+        onProgress?.invoke(0.70, "Bu telefonun ekran kartı ayarlanıyor...")
         if (!ensureGraphicsPackages(onProgress, 0.74)) return false
 
         val nativeTools = "git wget curl openssh htop python clang"
         onProgress?.invoke(
             0.84,
-            "Installing Desktop Essentials tools...",
+            "Temel masaüstü araçları kuruluyor...",
         )
         if (!installPackageGroup("pkg install -y $nativeTools")) {
             Log.e(TAG, "Native Termux utility package install failed")
             return false
         }
-        onProgress?.invoke(0.94, "Finalizing native Linux environment...")
+        onProgress?.invoke(0.94, "Son ayarlar yapılıyor...")
 
         // Rebuild the hook with the installed clang, then persist the selected DE.
         compileSocketHook()
         patchEmbeddedXfcePaths()
+        File(prefixDir, XFCE_MARKER).writeText("1\n")
         marker.writeText(selectedDesktop)
-        onProgress?.invoke(1.0, "Native Linux setup complete")
+        onProgress?.invoke(1.0, "Linux kurulumu bitti")
         Log.i(TAG, "Native Termux $selectedDesktop installation complete")
         return true
     }
@@ -1548,7 +1648,7 @@ class LinuxRuntime(private val context: Context) {
     ): Boolean {
         if (getInstalledDE().isEmpty()) return false
         if (getOptionalAppsStatus()[appId] == true) {
-            onProgress?.invoke(1.0, "Already installed")
+            onProgress?.invoke(1.0, "Zaten kurulu")
             return true
         }
 
@@ -1556,31 +1656,31 @@ class LinuxRuntime(private val context: Context) {
         // original Termux preinst path is invalid in our relocated prefix.
         // Repair/install Node before the generic dpkg configure pass.
         if (appId == "nodejs" || appId == "code_oss") {
-            onProgress?.invoke(0.08, "Preparing relocated Node.js dependency...")
+            onProgress?.invoke(0.08, "Node.js hazırlanıyor...")
             if (!isDpkgPackageInstalled("nodejs") && !installRelocatedNodejs()) return false
         }
 
-        onProgress?.invoke(0.18, "Repairing interrupted packages...")
+        onProgress?.invoke(0.18, "Yarım kalan paketler onarılıyor...")
         if (!installPackageGroup("dpkg --configure -a")) return false
 
         val ok = when (appId) {
             "firefox" -> {
-                onProgress?.invoke(0.25, "Installing Firefox...")
+                onProgress?.invoke(0.25, "Firefox kuruluyor...")
                 installOptionalPackages(listOf("firefox"), onProgress, 0.55)
             }
             "code_oss" -> {
-                onProgress?.invoke(0.45, "Installing npm dependency...")
+                onProgress?.invoke(0.45, "npm kuruluyor...")
                 installOptionalPackages(listOf("npm"), onProgress, 0.55) && run {
-                    onProgress?.invoke(0.65, "Installing Code OSS...")
+                    onProgress?.invoke(0.65, "Code OSS kuruluyor...")
                     installOptionalPackages(listOf("code-oss"), onProgress, 0.78)
                 }
             }
             "nodejs" -> {
-                onProgress?.invoke(0.65, "Installing npm...")
+                onProgress?.invoke(0.65, "npm kuruluyor...")
                 installOptionalPackages(listOf("npm"), onProgress, 0.78)
             }
             "imagemagick" -> {
-                onProgress?.invoke(0.25, "Installing ImageMagick...")
+                onProgress?.invoke(0.25, "ImageMagick kuruluyor...")
                 installOptionalPackages(listOf("imagemagick"), onProgress, 0.55)
             }
             "proot_debian" -> installMinimalDebian(onProgress)
@@ -1590,9 +1690,9 @@ class LinuxRuntime(private val context: Context) {
         val verified = ok && getOptionalAppsStatus()[appId] == true
         if (verified) {
             patchShebangs(force = true)
-            onProgress?.invoke(1.0, "Installation complete")
+            onProgress?.invoke(1.0, "Kurulum bitti")
         } else {
-            onProgress?.invoke(-1.0, "Installation failed. Review the package log and retry.")
+            onProgress?.invoke(-1.0, "Kurulum başarısız. Günlüğe bakıp yeniden dene.")
         }
         return verified
     }
@@ -1641,16 +1741,16 @@ class LinuxRuntime(private val context: Context) {
         onProgress: (Double, String) -> Unit,
     ): Boolean {
         if (!isSafePackageName(packageName)) {
-            onProgress(-1.0, "Invalid package name")
+            onProgress(-1.0, "Geçersiz paket adı")
             return false
         }
-        onProgress(0.08, "Repairing interrupted package operations...")
+        onProgress(0.08, "Yarım kalan paket işlemleri onarılıyor...")
         installPackageGroup("dpkg --configure -a")
         if (packageOperationCancelled) {
-            onProgress(-1.0, "Installation cancelled")
+            onProgress(-1.0, "Kurulum iptal edildi")
             return false
         }
-        onProgress(0.22, "Installing $packageName and dependencies...")
+        onProgress(0.22, "$packageName ve bağımlılıkları kuruluyor...")
         val optionalId = when (packageName) {
             "firefox" -> "firefox"
             "code-oss", "code" -> "code_oss"
@@ -1666,14 +1766,14 @@ class LinuxRuntime(private val context: Context) {
             installOptionalPackages(listOf(packageName), onProgress, 0.5)
         }
         if (packageOperationCancelled) {
-            onProgress(-1.0, "Installation cancelled")
+            onProgress(-1.0, "Kurulum iptal edildi")
             return false
         }
         patchShebangs(force = true)
         refreshDesktopMenus()
         val installed = ok && isDpkgPackageInstalled(packageName)
         if (installed) setStorePackageInstalled(packageName, true)
-        onProgress(if (installed) 1.0 else -1.0, if (installed) "$packageName installed" else "$packageName installation failed")
+        onProgress(if (installed) 1.0 else -1.0, if (installed) "$packageName kuruldu" else "$packageName kurulamadı")
         return installed
     }
 
@@ -1682,13 +1782,13 @@ class LinuxRuntime(private val context: Context) {
         onProgress: (Double, String) -> Unit,
     ): Boolean {
         if (!isSafePackageName(packageName) || isProtectedPackage(packageName)) {
-            onProgress(-1.0, "This package is required by DroidDesk")
+            onProgress(-1.0, "Bu paket Padroid için gerekli")
             return false
         }
-        onProgress(0.15, "Removing $packageName...")
+        onProgress(0.15, "$packageName kaldırılıyor...")
         val output = executeCommand("apt-get remove -y $packageName")
         if (packageOperationCancelled) {
-            onProgress(-1.0, "Removal cancelled")
+            onProgress(-1.0, "Kaldırma iptal edildi")
             return false
         }
         patchShebangs(force = true)
@@ -1696,7 +1796,7 @@ class LinuxRuntime(private val context: Context) {
         refreshDesktopMenus()
         val removed = !isDpkgPackageInstalled(packageName)
         if (removed) setStorePackageInstalled(packageName, false)
-        onProgress(if (removed) 1.0 else -1.0, if (removed) "$packageName removed" else "$packageName removal failed")
+        onProgress(if (removed) 1.0 else -1.0, if (removed) "$packageName kaldırıldı" else "$packageName kaldırılamadı")
         return removed && !output.startsWith("Error:")
     }
 
@@ -1733,17 +1833,17 @@ class LinuxRuntime(private val context: Context) {
 
     /** Upgrades every package from [getUpgradablePackages]; core packages are never touched. */
     fun upgradeAllPackages(onProgress: (Double, String) -> Unit): Boolean {
-        onProgress(0.06, "Repairing interrupted package operations...")
+        onProgress(0.06, "Yarım kalan paket işlemleri onarılıyor...")
         installPackageGroup("dpkg --configure -a")
         if (packageOperationCancelled) return cancelled(onProgress)
-        onProgress(0.14, "Checking for updates...")
+        onProgress(0.14, "Güncelleme aranıyor...")
         val packages = getUpgradablePackages(refresh = true).map { it["name"] as String }
         if (packageOperationCancelled) return cancelled(onProgress)
         if (packages.isEmpty()) {
-            onProgress(1.0, "Everything is up to date")
+            onProgress(1.0, "Her şey güncel")
             return true
         }
-        onProgress(0.3, "Updating ${packages.size} package${if (packages.size == 1) "" else "s"}...")
+        onProgress(0.3, "${packages.size} paket güncelleniyor...")
         val output = executeCommand(
             "DEBIAN_FRONTEND=noninteractive apt-get " +
                 "-o Dpkg::Options::=--force-confdef " +
@@ -1751,7 +1851,7 @@ class LinuxRuntime(private val context: Context) {
                 "install --only-upgrade -y ${packages.joinToString(" ")}",
         )
         if (packageOperationCancelled) return cancelled(onProgress)
-        onProgress(0.88, "Finishing up...")
+        onProgress(0.88, "Bitiriliyor...")
         patchShebangs(force = true)
         executeCommand("timeout --signal=TERM --kill-after=5s 90s dpkg --configure -a")
         refreshDesktopMenus()
@@ -1759,13 +1859,13 @@ class LinuxRuntime(private val context: Context) {
         val ok = !output.startsWith("Error:") && remaining < packages.size
         onProgress(
             if (ok) 1.0 else -1.0,
-            if (!ok) "Update failed" else if (remaining == 0) "All packages updated" else "$remaining package(s) could not be updated",
+            if (!ok) "Güncelleme başarısız" else if (remaining == 0) "Bütün paketler güncellendi" else "$remaining paket güncellenemedi",
         )
         return ok
     }
 
     private fun cancelled(onProgress: (Double, String) -> Unit): Boolean {
-        onProgress(-1.0, "Update cancelled")
+        onProgress(-1.0, "Güncelleme iptal edildi")
         return false
     }
 
@@ -1964,7 +2064,8 @@ class LinuxRuntime(private val context: Context) {
 
         // Repair installations made by older releases, where mesa-zink could
         // remove Mesa and leave the configured llvmpipe fallback unavailable.
-        if (!ensureGraphicsPackages()) {
+        // Lomiri draws with Debian's own Mesa and does not need the Termux one.
+        if (selectedDesktop != LOMIRI && !ensureGraphicsPackages()) {
             Log.e(TAG, "Cannot start desktop without a working Mesa runtime")
             return
         }
@@ -2084,7 +2185,27 @@ class LinuxRuntime(private val context: Context) {
         // X server already exists, which corrupts DISPLAY on recent Android
         // releases. The session binary starts the same XFCE components and
         // preserves DroidDesk's prepared environment.
-        val desktopCommand = "xfce4-session"
+        val desktopCommand = if (selectedDesktop == LOMIRI) {
+            File(tmpDir, LOMIRI_READY).delete()
+            if (!writeLomiriFiles()) {
+                Log.e(TAG, "Debian rootfs for Lomiri is missing")
+                return
+            }
+            // The guest reaches Android audio through a socket in the shared /tmp.
+            "limit 5 pactl load-module module-native-protocol-unix " +
+                "socket='${tmpDir.absolutePath}/$LOMIRI_PULSE' auth-anonymous=1 >/dev/null 2>&1 || true\n" +
+                debianCommand(
+                    "oturum.sh",
+                    mapOf(
+                        "DISPLAY" to ":0",
+                        "LANG" to "tr_TR.UTF-8",
+                        "PULSE_SERVER" to "unix:/tmp/$LOMIRI_PULSE",
+                        "TZ" to java.util.TimeZone.getDefault().id,
+                    ),
+                )
+        } else {
+            "exec xfce4-session"
+        }
 
         val runScript = """
             # ── Disable AT-SPI accessibility bus ──
@@ -2126,9 +2247,8 @@ class LinuxRuntime(private val context: Context) {
             fi
             echo "DIAG: PulseAudio sinks: ${'$'}(limit 2 pactl list short sinks 2>/dev/null | cut -f2 | tr '\n' ' ')"
 
-            echo "DIAG: Launching $desktopCommand natively on DISPLAY=:0 ..."
-            exec $desktopCommand
-        """.trimIndent()
+            echo "DIAG: Launching $selectedDesktop on DISPLAY=:0 ..."
+        """.trimIndent() + "\n" + desktopCommand + "\n"
 
         Log.i(TAG, "Starting native Termux session for $selectedDesktop")
 
@@ -2164,6 +2284,16 @@ class LinuxRuntime(private val context: Context) {
 
     /** Wait until the desktop shell processes that paint the first frame exist. */
     fun waitForDesktopReady(desktopEnv: String = "xfce4", timeoutMs: Long = 45_000): Boolean {
+        if (normalizedDesktop(desktopEnv) == LOMIRI) {
+            // First start under PRoot is slow; oturum.sh creates the file once the shell is up.
+            val lomiriDeadline = System.currentTimeMillis() + maxOf(timeoutMs, 120_000)
+            while (System.currentTimeMillis() < lomiriDeadline) {
+                if (File(tmpDir, LOMIRI_READY).exists()) return true
+                Thread.sleep(200)
+            }
+            Log.w(TAG, "Timed out waiting for Lomiri")
+            return false
+        }
         val processes = when (normalizedDesktop(desktopEnv)) {
             "lxqt" -> listOf("lxqt-session", "lxqt-panel")
             "mate" -> listOf("mate-session", "mate-panel")
@@ -2197,6 +2327,15 @@ class LinuxRuntime(private val context: Context) {
     fun stopSession() {
         Log.i(TAG, "Stopping Linux session...")
         sessionProcess?.let {
+            // Killing PRoot alone would leave its guest processes behind untranslated.
+            // Let it stop them first, then clear whatever is left.
+            val root = processPid(it)
+            val children = root?.let(::descendantPids).orEmpty()
+            if (File(tmpDir, LOMIRI_READY).delete()) {
+                children.forEach { pid -> android.os.Process.sendSignal(pid, 15) }
+                it.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
+                children.asReversed().forEach { pid -> android.os.Process.sendSignal(pid, 9) }
+            }
             it.destroyForcibly()
             it.waitFor()
         }

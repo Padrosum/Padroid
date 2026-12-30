@@ -52,7 +52,7 @@ class DroidDeskService : Service() {
             stopDesktop()
             return START_NOT_STICKY
         }
-        val notification = buildNotification("Linux desktop is running")
+        val notification = buildNotification("Linux masaüstü çalışıyor")
 
         ServiceCompat.startForeground(
             this,
@@ -101,10 +101,10 @@ class DroidDeskService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "DroidDesk Linux Service",
+                "Padroid Linux hizmeti",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Keeps the Linux desktop environment running"
+                description = "Linux masaüstünü açık tutar"
                 setShowBadge(false)
             }
             val manager = getSystemService(NotificationManager::class.java)

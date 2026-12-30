@@ -36,7 +36,9 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.orailnoor.droiddesk"
+        // libXlorie.so and libsocket_hook.so embed /data/.../<applicationId>/...;
+        // a new id must keep the same length so those paths can be rewritten in place.
+        applicationId = "com.padrosum.padroidapp"
         minSdk = 28  // Downgraded to 28 to bypass W^X (Write XOR Execute) restrictions on app data
         targetSdk = 28 // API 28 completely disables the Android 10+ execve() block
         versionCode = flutter.versionCode

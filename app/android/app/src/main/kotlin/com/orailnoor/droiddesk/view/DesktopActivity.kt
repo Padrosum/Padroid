@@ -78,12 +78,12 @@ class DesktopActivity : Activity() {
     private var loadingStartedAt = 0L
     private var estimatedLoadingSeconds = 30
     private val loadingMessages = listOf(
-        "Waking up your portable Linux workspace",
-        "Connecting Android to your Linux desktop",
-        "Starting the desktop engine and services",
-        "Loading your apps, icons, and shortcuts",
-        "Polishing your panels, wallpaper, and workspace",
-        "Almost ready for your next big idea",
+        "Cebindeki Linux uyanıyor",
+        "Android, Linux’a bağlanıyor",
+        "Masaüstü ve hizmetler başlıyor",
+        "Uygulamalar ve simgeler yükleniyor",
+        "Paneller ve duvar kâğıdı yerleşiyor",
+        "Neredeyse hazır",
     )
     private val loadingMessageTicker = object : Runnable {
         override fun run() {
@@ -106,9 +106,9 @@ class DesktopActivity : Activity() {
             val elapsedSeconds = ((android.os.SystemClock.elapsedRealtime() - loadingStartedAt) / 1_000).toInt()
             val remaining = (estimatedLoadingSeconds - elapsedSeconds).coerceAtLeast(0)
             estimate.text = if (remaining > 0) {
-                "About $remaining seconds remaining"
+                "Yaklaşık $remaining saniye kaldı"
             } else {
-                "Finishing up…"
+                "Bitiyor…"
             }
             estimate.contentDescription = estimate.text
             if (!desktopRevealed) loadingMessageHandler.postDelayed(this, 1_000)
@@ -319,7 +319,11 @@ class DesktopActivity : Activity() {
 
     private fun attachDesktopInput() {
         if (inputController == null) {
-            inputController = X11InputController(lorieView!!, onThreeFingerTap = ::toggleKeyboard)
+            inputController = X11InputController(
+                lorieView!!,
+                phoneShell = desktopEnv == LinuxRuntime.LOMIRI,
+                onThreeFingerTap = ::toggleKeyboard,
+            )
         }
         addDesktopControls()
         lorieView?.requestFocus()
@@ -354,7 +358,7 @@ class DesktopActivity : Activity() {
         }
 
         val buttonHeight = (44 * density).toInt()
-        val keyboardButton = iconButton(R.drawable.ic_dd_keyboard, "Show keyboard").apply {
+        val keyboardButton = iconButton(R.drawable.ic_dd_keyboard, "Klavyeyi göster").apply {
             setOnClickListener { showKeyboard() }
         }
         inputModeButton = Button(this).apply {
@@ -371,10 +375,10 @@ class DesktopActivity : Activity() {
             setOnClickListener {
                 inputController?.nextMode()
                 showInputMode(this)
-                Toast.makeText(this@DesktopActivity, "Input mode: $text", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@DesktopActivity, "Dokunma kipi: $text", Toast.LENGTH_SHORT).show()
             }
         }
-        val hideButton = iconButton(R.drawable.ic_dd_close, "Hide desktop controls").apply {
+        val hideButton = iconButton(R.drawable.ic_dd_close, "Düğmeleri gizle").apply {
             setOnClickListener { setControlsCollapsed(true) }
         }
 
@@ -396,7 +400,7 @@ class DesktopActivity : Activity() {
 
         // AssistiveTouch-style handle: fades out when idle and lights up while touched.
         collapsedControl = View(this).apply {
-            contentDescription = "Show desktop controls"
+            contentDescription = "Düğmeleri göster"
             background = assistiveTouchDrawable(density)
             elevation = 10 * density
             alpha = COLLAPSED_IDLE_ALPHA
@@ -530,8 +534,8 @@ class DesktopActivity : Activity() {
 
     /** Mouse icon for trackpad mode, finger icon for the touch modes, plus the mode name. */
     private fun showInputMode(button: Button) {
-        val label = inputController?.modeLabel() ?: "Trackpad"
-        val icon = if (label == "Trackpad") R.drawable.ic_dd_mouse else R.drawable.ic_dd_touch
+        val label = inputController?.modeLabel() ?: "Dokunmatik yüzey"
+        val icon = if (label == "Dokunmatik yüzey") R.drawable.ic_dd_mouse else R.drawable.ic_dd_touch
         button.text = label
         button.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
     }
@@ -697,7 +701,7 @@ class DesktopActivity : Activity() {
         }.onFailure { Log.w(TAG, "Loading logo unavailable", it) }
 
         content.addView(TextView(this).apply {
-            text = "DroidDesk"
+            text = "Padroid"
             textSize = 28f
             setTextColor(if (light) Color.rgb(28, 28, 30) else Color.WHITE)
             gravity = Gravity.CENTER
@@ -725,7 +729,7 @@ class DesktopActivity : Activity() {
             ).apply { topMargin = (14 * density).toInt() })
         }
         loadingEstimate = TextView(this).apply {
-            text = "About $estimatedLoadingSeconds seconds remaining"
+            text = "Yaklaşık $estimatedLoadingSeconds saniye kaldı"
             textSize = 12f
             setTextColor(if (light) Color.rgb(110, 110, 115) else Color.rgb(130, 143, 164))
             gravity = Gravity.CENTER
@@ -786,7 +790,7 @@ class DesktopActivity : Activity() {
 
     private fun showX11Error(message: String, error: Throwable?) {
         Log.e(TAG, message, error)
-        Toast.makeText(this, "X11 Error: $message", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "X11 hatası: $message", Toast.LENGTH_LONG).show()
     }
 
     private fun startIntentListener(rootfsPath: String) {

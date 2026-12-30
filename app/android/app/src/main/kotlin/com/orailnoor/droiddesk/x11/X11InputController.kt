@@ -10,6 +10,7 @@ import com.termux.x11.input.TouchInputHandler
 /** Connects LorieView to the gesture/input implementation imported from Termux:X11. */
 class X11InputController(
     private val lorieView: LorieView,
+    phoneShell: Boolean = false,
     onThreeFingerTap: () -> Unit = {},
 ) {
     private val inputHandler = TouchInputHandler(
@@ -17,10 +18,16 @@ class X11InputController(
         InputEventSender(lorieView),
     )
 
+    // Lomiri is a phone shell driven by edge swipes, so it starts with direct touch
+    // and remembers its mode separately from the desktop.
+    private val modeKey = if (phoneShell) "${KEY_MODE}_phone" else KEY_MODE
+    private val defaultMode =
+        if (phoneShell) TouchInputHandler.InputMode.TOUCH else TouchInputHandler.InputMode.TRACKPAD
+
     /** Input mode the user picked last time; survives app restarts. */
     private val savedModes = lorieView.context.getSharedPreferences("desktop_input", android.content.Context.MODE_PRIVATE)
 
-    var mode: Int = savedModes.getInt(KEY_MODE, TouchInputHandler.InputMode.TRACKPAD)
+    var mode: Int = savedModes.getInt(modeKey, defaultMode)
         private set
 
     init {
@@ -45,9 +52,9 @@ class X11InputController(
     }
 
     fun modeLabel(): String = when (mode) {
-        TouchInputHandler.InputMode.SIMULATED_TOUCH -> "Touchscreen"
-        TouchInputHandler.InputMode.TOUCH -> "Direct touch"
-        else -> "Trackpad"
+        TouchInputHandler.InputMode.SIMULATED_TOUCH -> "Dokunmatik"
+        TouchInputHandler.InputMode.TOUCH -> "Doğrudan dokunma"
+        else -> "Dokunmatik yüzey"
     }
 
     fun dispose() {
@@ -60,7 +67,7 @@ class X11InputController(
 
     private fun setMode(newMode: Int) {
         mode = newMode
-        savedModes.edit().putInt(KEY_MODE, newMode).apply()
+        savedModes.edit().putInt(modeKey, newMode).apply()
         val prefs = MainActivity.getPrefs()
         prefs.touchMode.put(newMode.toString())
         inputHandler.reloadPreferences(prefs)

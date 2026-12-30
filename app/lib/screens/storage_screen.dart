@@ -41,7 +41,7 @@ class _StorageScreenState extends State<StorageScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          freed < 0 ? 'Could not clean the package cache' : 'Freed ${_format(freed)}',
+          freed < 0 ? 'Paket önbelleği temizlenemedi' : '${_format(freed)} yer açıldı',
         ),
         backgroundColor: freed < 0 ? DroidTheme.error : DroidTheme.success,
       ),
@@ -58,8 +58,8 @@ class _StorageScreenState extends State<StorageScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               DroidPageHeader(
-                title: 'Storage',
-                subtitle: 'Space used by Linux on this phone',
+                title: 'Depolama',
+                subtitle: 'Linux’un bu telefonda kapladığı yer',
               ),
               Expanded(
                 child: _info == null
@@ -92,14 +92,14 @@ class _StorageScreenState extends State<StorageScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('LINUX USES', style: DroidTheme.label),
+                Text('LINUX’UN KULLANDIĞI', style: DroidTheme.label),
                 const SizedBox(height: 6),
                 Text(
                   _format(linux),
                   style: DroidTheme.headingXl.copyWith(fontSize: 32),
                 ),
                 Text(
-                  '$packages packages · ${_format(free)} free of ${_format(total)}',
+                  '$packages paket · ${_format(total)} alanın ${_format(free)} kadarı boş',
                   style: DroidTheme.bodySm,
                 ),
                 const SizedBox(height: 18),
@@ -110,17 +110,17 @@ class _StorageScreenState extends State<StorageScreen> {
                   (other, DroidTheme.textDim.withValues(alpha: 0.45)),
                 ]),
                 const SizedBox(height: 16),
-                _legend('Linux system', system, _systemColor),
-                _legend('Your files (home)', home, _homeColor),
-                _legend('Package cache', cache, _cacheColor),
-                _legend('Other apps & Android', other, DroidTheme.textDim),
-                _legend('Free', free, DroidTheme.surfaceBorder),
+                _legend('Linux sistemi', system, _systemColor),
+                _legend('Dosyaların (ev)', home, _homeColor),
+                _legend('Paket önbelleği', cache, _cacheColor),
+                _legend('Öteki uygulamalar ve Android', other, DroidTheme.textDim),
+                _legend('Boş', free, DroidTheme.surfaceBorder),
               ],
             ),
           ),
         ),
         const SizedBox(height: 26),
-        DroidSectionLabel('Clean up'),
+        DroidSectionLabel('Temizlik'),
         const SizedBox(height: 10),
         DroidGroupCard(
           child: Padding(
@@ -146,14 +146,14 @@ class _StorageScreenState extends State<StorageScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Package cache',
+                        'Paket önbelleği',
                         style: DroidTheme.headingSm.copyWith(fontSize: 15),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         cache > 0
-                            ? '${_format(cache)} of downloaded package files'
-                            : 'Nothing to clean',
+                            ? '${_format(cache)} indirilmiş paket dosyası'
+                            : 'Temizlenecek bir şey yok',
                         style: DroidTheme.bodySm,
                       ),
                     ],
@@ -199,7 +199,7 @@ class _StorageScreenState extends State<StorageScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Text(
-            'Cleaning removes downloaded installers only. Installed apps and your files stay.',
+            'Yalnız indirilmiş kurulum dosyaları silinir. Kurulu uygulamalar ve dosyaların kalır.',
             style: DroidTheme.bodySm,
           ),
         ),

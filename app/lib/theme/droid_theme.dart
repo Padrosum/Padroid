@@ -42,9 +42,9 @@ class DroidTheme {
   static Color get cardBg => isDark ? darkCardBg : lightCardBg;
 
   // ── Accent Colors ──
-  static const Color primary = Color(0xFF0A84FF);
-  static const Color primaryLight = Color(0xFF64D2FF);
-  static const Color secondary = Color(0xFF64D2FF);
+  static const Color primary = Color(0xFFE0314F);
+  static const Color primaryLight = Color(0xFFFF7A90);
+  static const Color secondary = Color(0xFFFFB070);
   static const Color accent = Color(0xFF30D158);
   static const Color warning = Color(0xFFFF9F0A);
   static const Color error = Color(0xFFFF453A);
@@ -70,7 +70,7 @@ class DroidTheme {
 
   // ── Gradients ──
   static const LinearGradient primaryGradient = LinearGradient(
-    colors: [Color(0xFF0A84FF), Color(0xFF0071E3)],
+    colors: [Color(0xFFD01030), Color(0xFF8C1230)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );

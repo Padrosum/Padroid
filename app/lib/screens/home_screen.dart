@@ -6,6 +6,7 @@ import 'package:droiddesk/theme/droid_theme.dart';
 import 'package:droiddesk/widgets/package_operation_card.dart';
 import 'package:droiddesk/widgets/update_sheet.dart';
 import 'package:droiddesk/screens/storage_screen.dart';
+import 'package:droiddesk/screens/interface_screen.dart';
 import 'package:droiddesk/state/app_state.dart';
 import 'package:droiddesk/services/platform_bridge.dart';
 import 'package:droiddesk/screens/setup/de_install_screen.dart';
@@ -65,11 +66,11 @@ class HomeScreen extends StatelessWidget {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('DroidDesk', style: DroidTheme.headingMd),
+                          Text('Padroid', style: DroidTheme.headingMd),
                           Text(
                             state.isRunning
-                                ? 'Desktop Environment is running'
-                                : 'Desktop Environment',
+                                ? 'Masaüstü çalışıyor'
+                                : 'Masaüstü ortamı',
                             style: DroidTheme.bodySm.copyWith(
                               color: state.isRunning
                                   ? DroidTheme.accent
@@ -87,8 +88,8 @@ class HomeScreen extends StatelessWidget {
                         child: IconButton(
                           onPressed: () => state.toggleThemeMode(),
                           tooltip: state.isDarkMode
-                              ? 'Switch to Light Theme'
-                              : 'Switch to Dark Theme',
+                              ? 'Açık temaya geç'
+                              : 'Koyu temaya geç',
                           icon: Icon(
                             state.isDarkMode
                                 ? Icons.light_mode_outlined
@@ -147,7 +148,7 @@ class HomeScreen extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
                   child: Text(
-                    'Workspace',
+                    'Çalışma alanı',
                     style: DroidTheme.headingMd,
                   ).animate().fadeIn(delay: 200.ms, duration: 400.ms),
                 ),
@@ -164,8 +165,8 @@ class HomeScreen extends StatelessWidget {
                               if (!state.isDEInstalled) ...[
                                 _ActionCard(
                                   icon: Icons.download_rounded,
-                                  title: 'Install Desktop Environment',
-                                  subtitle: 'Prepare your desktop workspace',
+                                  title: 'Masaüstünü kur',
+                                  subtitle: 'Çalışma alanını hazırla',
                                   color: DroidTheme.secondary,
                                   onTap: () {
                                     Navigator.of(context).push(
@@ -184,9 +185,9 @@ class HomeScreen extends StatelessWidget {
                                   padding: const EdgeInsets.only(bottom: 10),
                                   child: _ActionCard(
                                     icon: Icons.fullscreen_rounded,
-                                    title: 'Return to Desktop',
+                                    title: 'Masaüstüne dön',
                                     subtitle:
-                                        'Your session is waiting in the background',
+                                        'Oturumun arka planda bekliyor',
                                     color: DroidTheme.primary,
                                     gradient: DroidTheme.primaryGradient,
                                     onTap: () {
@@ -200,11 +201,11 @@ class HomeScreen extends StatelessWidget {
                                     ? Icons.stop_circle_rounded
                                     : Icons.desktop_mac_rounded,
                                 title: state.isRunning
-                                    ? 'Stop Server'
-                                    : 'Launch Desktop',
+                                    ? 'Durdur'
+                                    : 'Masaüstünü aç',
                                 subtitle: state.isRunning
-                                    ? 'Shutdown Linux environment'
-                                    : 'Open your Desktop Environment',
+                                    ? 'Linux ortamını kapat'
+                                    : 'Linux arayüzünü aç',
                                 color: state.isRunning
                                     ? DroidTheme.error
                                     : DroidTheme.primary,
@@ -221,7 +222,7 @@ class HomeScreen extends StatelessWidget {
                                       ).showSnackBar(
                                         const SnackBar(
                                           content: Text(
-                                            'Desktop Environment is not installed. Complete setup first.',
+                                            'Masaüstü kurulu değil. Önce kurulumu bitir.',
                                           ),
                                           backgroundColor: DroidTheme.error,
                                         ),
@@ -238,8 +239,8 @@ class HomeScreen extends StatelessWidget {
                               // ── Terminal ──
                               _ActionCard(
                                 icon: Icons.terminal_rounded,
-                                title: 'Terminal',
-                                subtitle: 'Open the Linux command line',
+                                title: 'Uçbirim',
+                                subtitle: 'Linux komut satırını aç',
                                 color: DroidTheme.secondary,
                                 onTap: () {
                                   state.useNativeTerminal();
@@ -253,9 +254,9 @@ class HomeScreen extends StatelessWidget {
                                 const SizedBox(height: 10),
                                 _ActionCard(
                                   icon: Icons.inventory_2_rounded,
-                                  title: 'Debian shell',
+                                  title: 'Debian kabuğu',
                                   subtitle:
-                                      'Open the optional minimal PRoot compatibility environment',
+                                      'PRoot içindeki küçük Debian ortamını aç',
                                   color: const Color(0xFFD70A53),
                                   onTap: () =>
                                       _showDebianTerminal(context, state),
@@ -266,13 +267,29 @@ class HomeScreen extends StatelessWidget {
 
                               _ActionCard(
                                 icon: Icons.apps_rounded,
-                                title: 'Add applications',
-                                subtitle: 'Expand your Linux workspace',
+                                title: 'Uygulama ekle',
+                                subtitle: 'Linux’una yeni programlar kur',
                                 color: DroidTheme.primaryLight,
                                 onTap: () {
                                   Navigator.of(context).push(
                                     MaterialPageRoute(
                                       builder: (_) => const AppCatalogScreen(),
+                                    ),
+                                  );
+                                },
+                              ),
+
+                              const SizedBox(height: 10),
+
+                              _ActionCard(
+                                icon: state.activeInterface.icon,
+                                title: 'Arayüz: ${state.activeInterface.title}',
+                                subtitle: 'Masaüstü ya da Ubuntu Phone',
+                                color: DroidTheme.ubuntuColor,
+                                onTap: () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => const InterfaceScreen(),
                                     ),
                                   );
                                 },
@@ -291,7 +308,7 @@ class HomeScreen extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
                   child: Text(
-                    'Device',
+                    'Cihaz',
                     style: DroidTheme.headingMd,
                   ).animate().fadeIn(delay: 500.ms, duration: 400.ms),
                 ),
@@ -309,21 +326,21 @@ class HomeScreen extends StatelessWidget {
                     ),
                     child: Column(
                       children: [
-                        _infoRow('Workspace', 'Desktop Environment'),
+                        _infoRow('Çalışma alanı', 'Masaüstü ortamı'),
                         _divider(),
                         _infoRow(
-                          'Renderer',
+                          'Çizim',
                           state.deviceInfo['graphicsMode']?.toString() ??
-                              'Automatic',
+                              'Otomatik',
                         ),
                         _divider(),
                         _infoRow(
-                          'Device',
+                          'Cihaz',
                           '${state.deviceInfo['brand'] ?? ''} ${state.deviceInfo['model'] ?? ''}',
                         ),
                         _divider(),
                         _infoRow(
-                          'Storage available',
+                          'Boş alan',
                           '${state.deviceInfo['availableStorageMB'] ?? '—'} MB',
                         ),
                       ],
@@ -400,7 +417,7 @@ class HomeScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  state.isRunning ? 'Desktop active' : 'Ready when you are',
+                  state.isRunning ? 'Masaüstü açık' : 'Hazır, seni bekliyor',
                   style: DroidTheme.headingSm.copyWith(
                     color: state.isRunning
                         ? activeTitleColor
@@ -410,8 +427,8 @@ class HomeScreen extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   state.isRunning
-                      ? 'Desktop Environment · ${_distroLabel(state.installedDistro)}'
-                      : 'Launch Desktop Environment to begin',
+                      ? 'Masaüstü ortamı · ${_distroLabel(state.installedDistro)}'
+                      : 'Başlamak için masaüstünü aç',
                   style: DroidTheme.bodySm.copyWith(
                     color: state.isRunning
                         ? activeSubtitleColor
@@ -462,7 +479,7 @@ class HomeScreen extends StatelessWidget {
       case 'kali':
         return 'Kali Linux';
       case 'termux-native':
-        return 'Termux Native';
+        return 'Termux';
       default:
         return distro;
     }
@@ -512,15 +529,15 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 18),
-                  Text('Settings', style: DroidTheme.headingLg),
+                  Text('Ayarlar', style: DroidTheme.headingLg),
                   const SizedBox(height: 22),
 
-                  _SettingsSectionLabel('Appearance'),
+                  _SettingsSectionLabel('Görünüm'),
                   Row(
                     children: [
                       Expanded(
                         child: _ThemeOption(
-                          label: 'Dark',
+                          label: 'Koyu',
                           icon: Icons.dark_mode_rounded,
                           preview: const [Color(0xFF000000), Color(0xFF1C1C1E)],
                           selected: state.themeMode == ThemeMode.dark,
@@ -530,7 +547,7 @@ class HomeScreen extends StatelessWidget {
                       const SizedBox(width: 10),
                       Expanded(
                         child: _ThemeOption(
-                          label: 'Light',
+                          label: 'Açık',
                           icon: Icons.light_mode_rounded,
                           preview: const [Color(0xFFF2F2F7), Color(0xFFFFFFFF)],
                           selected: state.themeMode == ThemeMode.light,
@@ -540,7 +557,7 @@ class HomeScreen extends StatelessWidget {
                       const SizedBox(width: 10),
                       Expanded(
                         child: _ThemeOption(
-                          label: 'System',
+                          label: 'Sistem',
                           icon: Icons.brightness_auto_rounded,
                           preview: const [Color(0xFF000000), Color(0xFFF2F2F7)],
                           selected: state.themeMode == ThemeMode.system,
@@ -551,14 +568,14 @@ class HomeScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 26),
 
-                  _SettingsSectionLabel('Desktop'),
+                  _SettingsSectionLabel('Masaüstü'),
                   _SettingsGroup(
                     children: [
                       _SettingsRow(
                         icon: Icons.bolt_rounded,
                         color: DroidTheme.primary,
-                        title: 'Open automatically',
-                        subtitle: 'Start the desktop on launch',
+                        title: 'Kendiliğinden aç',
+                        subtitle: 'Uygulama açılınca masaüstünü başlat',
                         trailing: Switch.adaptive(
                           value: state.autoStartDesktop,
                           activeThumbColor: Colors.white,
@@ -575,8 +592,8 @@ class HomeScreen extends StatelessWidget {
                       _SettingsRow(
                         icon: Icons.auto_awesome_rounded,
                         color: DroidTheme.accent,
-                        title: 'Desktop Tools',
-                        subtitle: 'Dock apps and desktop backups',
+                        title: 'Masaüstü araçları',
+                        subtitle: 'Dock uygulamaları ve yedekler',
                         onTap: () {
                           Navigator.pop(sheetContext);
                           Navigator.of(pageContext).push(
@@ -590,7 +607,7 @@ class HomeScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 26),
 
-                  _SettingsSectionLabel('System'),
+                  _SettingsSectionLabel('Sistem'),
                   FutureBuilder<List<bool>>(
                     future: Future.wait([
                       DroidDeskPlatform.isDefaultLauncher(),
@@ -598,24 +615,24 @@ class HomeScreen extends StatelessWidget {
                     ]),
                     builder: (_, snapshot) {
                       final isLauncher = snapshot.data?[0] == true;
-                      // Unknown until loaded; only show "Allowed" once Android confirms it.
+                      // Unknown until loaded; only show "İzinli" once Android confirms it.
                       final batteryUnrestricted = snapshot.data?[1] == false;
                       return _SettingsGroup(
                         children: [
                           _SettingsRow(
                             icon: Icons.system_update_rounded,
                             color: DroidTheme.primary,
-                            title: 'App version',
+                            title: 'Uygulama sürümü',
                             subtitle: state.isCheckingUpdate
-                                ? 'Checking for updates…'
+                                ? 'Güncelleme aranıyor…'
                                 : state.availableUpdate != null
-                                    ? 'v${state.availableUpdate!.version} available'
+                                    ? 'v${state.availableUpdate!.version} çıktı'
                                     : state.updateErrorCode == 'network'
-                                        ? 'v${state.appVersion} · Could not check'
-                                        : 'v${state.appVersion} · Tap to check for updates',
+                                        ? 'v${state.appVersion} · Bakılamadı'
+                                        : 'v${state.appVersion} · Güncelleme için dokun',
                             trailing: state.availableUpdate != null
                                 ? const _StatusPill(
-                                    label: 'Update',
+                                    label: 'Güncelle',
                                     color: DroidTheme.primary,
                                     icon: Icons.arrow_circle_down_rounded,
                                   )
@@ -633,8 +650,8 @@ class HomeScreen extends StatelessWidget {
                           _SettingsRow(
                             icon: Icons.pie_chart_rounded,
                             color: const Color(0xFFBF5AF2),
-                            title: 'Storage',
-                            subtitle: 'Space used by Linux and clean-up',
+                            title: 'Depolama',
+                            subtitle: 'Linux’un kullandığı alan ve temizlik',
                             onTap: () {
                               Navigator.pop(sheetContext);
                               Navigator.of(pageContext).push(
@@ -646,16 +663,16 @@ class HomeScreen extends StatelessWidget {
                             _SettingsRow(
                               icon: Icons.battery_charging_full_rounded,
                               color: DroidTheme.accent,
-                              title: 'Battery optimization',
-                              subtitle: 'Unrestricted in background',
-                              trailing: _StatusPill(label: 'Allowed'),
+                              title: 'Pil iyileştirmesi',
+                              subtitle: 'Arka planda kısıtlama yok',
+                              trailing: _StatusPill(label: 'İzinli'),
                             )
                           else
                             _SettingsRow(
                               icon: Icons.battery_charging_full_rounded,
                               color: DroidTheme.warning,
-                              title: 'Battery optimization',
-                              subtitle: 'Keep the session alive in background',
+                              title: 'Pil iyileştirmesi',
+                              subtitle: 'Oturum arka planda açık kalsın',
                               onTap: () {
                                 DroidDeskPlatform.requestBatteryOptimization();
                                 Navigator.pop(sheetContext);
@@ -665,8 +682,8 @@ class HomeScreen extends StatelessWidget {
                             _SettingsRow(
                               icon: Icons.home_rounded,
                               color: DroidTheme.error,
-                              title: 'Stop using as Home app',
-                              subtitle: 'Choose another launcher',
+                              title: 'Ana ekran olarak kullanma',
+                              subtitle: 'Başka bir ana ekran seç',
                               onTap: () {
                                 Navigator.pop(sheetContext);
                                 _confirmUnsetLauncher(pageContext);
@@ -676,8 +693,8 @@ class HomeScreen extends StatelessWidget {
                             _SettingsRow(
                               icon: Icons.home_rounded,
                               color: DroidTheme.secondary,
-                              title: 'Set as Home app',
-                              subtitle: 'Open Linux when the phone starts',
+                              title: 'Ana ekran yap',
+                              subtitle: 'Telefon açılınca Linux gelsin',
                               onTap: () {
                                 Navigator.pop(sheetContext);
                                 DroidDeskPlatform.requestDefaultLauncher();
@@ -700,18 +717,18 @@ class HomeScreen extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Change default launcher?'),
+        title: const Text('Ana ekran değişsin mi?'),
         content: const Text(
-          'DroidDesk will stop opening automatically as your Home app. Android will ask you to choose another launcher.',
+          'Padroid artık ana ekran olarak açılmayacak. Android başka bir ana ekran seçmeni isteyecek.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
+            child: const Text('Vazgeç'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Change launcher'),
+            child: const Text('Değiştir'),
           ),
         ],
       ),
@@ -813,7 +830,7 @@ class _TerminalSheetState extends State<_TerminalSheet> {
   void _copyOutput() {
     Clipboard.setData(ClipboardData(text: widget.state.terminalOutput.join()));
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      const SnackBar(content: Text('Terminal output copied')),
+      const SnackBar(content: Text('Çıktı kopyalandı')),
     );
   }
 
@@ -942,7 +959,7 @@ class _TerminalSheetState extends State<_TerminalSheet> {
         ? 'Debian PRoot'
         : state.hasRoot
             ? 'chroot · ${_distroLabel(state.installedDistro)}'
-            : 'Native · Termux';
+            : 'Yerel · Termux';
 
     return DraggableScrollableSheet(
       initialChildSize: 0.78,
@@ -994,7 +1011,7 @@ class _TerminalSheetState extends State<_TerminalSheet> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Terminal', style: DroidTheme.headingSm),
+                          Text('Uçbirim', style: DroidTheme.headingSm),
                           Text(runtime, style: DroidTheme.bodySm),
                         ],
                       ),
@@ -1002,21 +1019,21 @@ class _TerminalSheetState extends State<_TerminalSheet> {
                     _headerButton(
                       icon: Icons.copy_all_rounded,
                       color: DroidTheme.textSecondary,
-                      tooltip: 'Copy output',
+                      tooltip: 'Çıktıyı kopyala',
                       onTap: _copyOutput,
                     ),
                     const SizedBox(width: 8),
                     _headerButton(
                       icon: Icons.cleaning_services_rounded,
                       color: DroidTheme.textSecondary,
-                      tooltip: 'Clear (Ctrl+L)',
+                      tooltip: 'Temizle (Ctrl+L)',
                       onTap: state.clearTerminal,
                     ),
                     const SizedBox(width: 8),
                     _headerButton(
                       icon: Icons.stop_rounded,
                       color: DroidTheme.error,
-                      tooltip: 'Stop command (Ctrl+C)',
+                      tooltip: 'Komutu durdur (Ctrl+C)',
                       onTap: _interrupt,
                     ),
                   ],
@@ -1128,7 +1145,7 @@ class _TerminalSheetState extends State<_TerminalSheet> {
                 border: InputBorder.none,
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                hintText: _ctrlArmed ? 'Ctrl + letter (C, L, U, A, E)' : 'Enter a command',
+                hintText: _ctrlArmed ? 'Ctrl + harf (C, L, U, A, E)' : 'Bir komut yaz',
                 hintStyle: DroidTheme.mono.copyWith(fontSize: 13, color: _muted),
               ),
             ),

@@ -37,14 +37,14 @@ class X11ServiceClient(
                 try {
                     if (!active.get()) return@execute
                     if (!service.startServer()) {
-                        postError("The X11 service could not start the native server", null)
+                        postError("X11 hizmeti sunucuyu başlatamadı", null)
                         return@execute
                     }
 
                     val serverPid = service.serverPid
                     val connectionFd = service.xConnection
                     if (connectionFd == null) {
-                        postError("The X11 service returned no client connection", null)
+                        postError("X11 hizmeti bağlantı vermedi", null)
                         return@execute
                     }
                     val logcatFd = service.logcatOutput
@@ -58,13 +58,13 @@ class X11ServiceClient(
                         }
                     }
                 } catch (error: Throwable) {
-                    postError("Failed to communicate with the X11 service", error)
+                    postError("X11 hizmetiyle konuşulamadı", error)
                 }
             }
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
-            if (active.get()) postError("The X11 service process disconnected", null)
+            if (active.get()) postError("X11 hizmetinin bağlantısı koptu", null)
         }
 
         override fun onBindingDied(name: ComponentName) {
