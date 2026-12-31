@@ -1,0 +1,131 @@
+name: Derle
+
+# Her push ve PR'da denetler, APK'yı derler.
+# "Run workflow" ile elle başlatılıp "surum" işaretlenirse APK'yı taslak sürüme ekler.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      surum:
+        description: Taslak sürüm hazırla
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: derle-${{ github.ref }}-${{ inputs.surum }}
+  cancel-in-progress: ${{ !inputs.surum }}
+
+jobs:
+  denetle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: 3.44.0
+          cache: true
+      - name: Dart denetimi
+        working-directory: app
+        run: flutter pub get --enforce-lockfile && dart analyze lib
+      - name: Betikler
+        run: |
+          for f in app/android/app/src/main/assets/padroid/*.sh; do bash -n "$f"; done
+          python3 -m py_compile app/android/app/src/main/assets/padroid/*.py
+      - name: Hazır ikili dosyalar COMPLIANCE.md ile aynı mı
+        run: .github/ikili-denetle.sh
+
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      surum: ${{ steps.surum.outputs.ad }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: 3.44.0
+          cache: true
+      - id: surum
+        run: |
+          echo "ad=$(sed -nE 's/^version: *([^+ ]+).*/\1/p' app/pubspec.yaml)" >> "$GITHUB_OUTPUT"
+      # Çatallardan gelen PR'larda gizli anahtar yoktur; o APK deneme anahtarıyla imzalanır.
+      - name: İmza anahtarı
+        env:
+          ANAHTAR: ${{ secrets.PADROID_KEYSTORE_BASE64 }}
+          SURUM_ISTENDI: ${{ inputs.surum }}
+        run: |
+          if [ -n "$ANAHTAR" ]; then
+            printf %s "$ANAHTAR" | base64 -d > "$RUNNER_TEMP/padroid.keystore"
+            echo "DROIDDESK_KEYSTORE=$RUNNER_TEMP/padroid.keystore" >> "$GITHUB_ENV"
+          elif [ "$SURUM_ISTENDI" = true ]; then
+            echo "::error::PADROID_KEYSTORE_BASE64 yok, sürüm imzalanamaz"; exit 1
+          fi
+      - name: APK
+        working-directory: app
+        env:
+          DROIDDESK_KEYSTORE_PASSWORD: ${{ secrets.PADROID_KEYSTORE_PASSWORD }}
+          DROIDDESK_KEY_ALIAS: ${{ secrets.PADROID_KEY_ALIAS }}
+          DROIDDESK_KEY_PASSWORD: ${{ secrets.PADROID_KEY_PASSWORD }}
+        run: flutter pub get --enforce-lockfile && flutter build apk --release
+      - name: İmzayı ve kimliği doğrula
+        env:
+          SURUM: ${{ steps.surum.outputs.ad }}
+        run: |
+          arac=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          apk=app/build/app/outputs/flutter-apk/app-release.apk
+          "$arac/aapt2" dump badging "$apk" | grep "^package: name='com.padrosum.padroidapp' .*versionName='$SURUM'"
+          "$arac/apksigner" verify --print-certs "$apk" | tee imza.txt
+          # Anahtar değişirse kurulu uygulamalar güncellenemez.
+          if [ -n "${DROIDDESK_KEYSTORE:-}" ]; then
+            grep -q 8565b7f6ee65af2616be7338f933abbe2296230a8b7b54fe5d6c4d7631ba8528 imza.txt
+          fi
+          mkdir cikti
+          cp "$apk" "cikti/Padroid-$SURUM.apk"
+          cd cikti && sha256sum *.apk | tee SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Padroid-APK
+          path: cikti/
+          if-no-files-found: error
+          retention-days: 14
+
+  taslak:
+    if: github.event_name == 'workflow_dispatch' && inputs.surum && github.ref == 'refs/heads/main'
+    needs: [denetle, apk]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SURUM: ${{ needs.apk.outputs.surum }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: Padroid-APK
+          path: cikti
+      - name: Taslak sürüm
+        run: |
+          test -s "docs/surumler/$SURUM.md"
+          (cd cikti && sha256sum -c SHA256SUMS)
+          if durum=$(gh release view "v$SURUM" --json isDraft --jq .isDraft 2>/dev/null); then
+            [ "$durum" = true ] || { echo "::error::v$SURUM zaten yayında, pubspec.yaml'da sürümü artır"; exit 1; }
+            gh release upload "v$SURUM" cikti/* --clobber
+            gh release edit "v$SURUM" --draft --target "$GITHUB_SHA" --notes-file "docs/surumler/$SURUM.md"
+          else
+            gh release create "v$SURUM" cikti/* --draft --target "$GITHUB_SHA" \
+              --title "Padroid $SURUM" --notes-file "docs/surumler/$SURUM.md"
+          fi

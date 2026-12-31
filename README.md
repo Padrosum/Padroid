@@ -13,7 +13,7 @@ Android telefonda Linux. Türkçe, root gerektirmez. İlk açılışta hangi ara
 
 ## Kurulum
 
-ARM64 bir telefon ve internet yeter. APK'yı yükle, arayüzü seç, "Kur" de. Paketler telefona o sırada iner.
+ARM64 bir telefon ve internet yeter. APK'yı [Releases](https://github.com/Padrosum/Padroid/releases) sayfasından indirip yükle, arayüzü seç, "Kur" de. Paketler telefona o sırada iner.
 
 Android bazı telefonlarda arka plandaki süreçleri kapatır. Oturum kendiliğinden kapanıyorsa Geliştirici Seçenekleri'nden alt süreç kısıtlamasını kaldır.
 
@@ -41,6 +41,8 @@ cd app && flutter build apk --release
 cd tools/lomiri-dokunma
 docker build -t lomiri-dokunma . && docker run --rm -v "$PWD":/k lomiri-dokunma sh /k/derle.sh
 ```
+
+Sürüm çıkarma: [RELEASING.md](RELEASING.md).
 
 ## Özgün proje ve lisans
 

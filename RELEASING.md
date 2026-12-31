@@ -1,46 +1,24 @@
-# Releasing DroidDesk
+# Sürüm çıkarma
 
-The app checks `https://api.github.com/repos/orailnoor/DroidDesk/releases/latest`
-when it opens (at most every 6 hours) and offers the update in-app. A release
-reaches users only if it follows these steps.
+Uygulama açılırken (en çok 6 saatte bir) `Padrosum/Padroid`'in son sürümüne bakar. Taslakları ve ön sürümleri görmez.
 
-## One-time: release key
+1. `app/pubspec.yaml` içinde `version:` satırının iki parçasını da artır: `0.2.0+2`.
+2. `docs/surumler/0.2.0.md` dosyasına kısa notları yaz. Uygulamadaki güncelleme penceresinde bunlar görünür.
+3. `main`'e gönder.
+4. GitHub'da Actions → Derle → Run workflow → "Taslak sürüm hazırla". Komutla: `gh workflow run derle.yml -R Padrosum/Padroid -f surum=true`
+5. Releases sayfasındaki taslağı aç, APK'yı telefonda dene, "Publish release" de. `v0.2.0` etiketi o anda oluşur.
 
-Every release must be signed with the same key, otherwise Android rejects the
-in-app update. Create it once and keep it (and its passwords) safe; share it
-privately with other maintainers. Never commit it.
+İş akışı ikili dosyaların özetini, uygulama kimliğini, sürüm adını ve imzayı denetler; yayındaki bir sürümün üstüne yazmaz.
 
-```bash
-mkdir -p ~/.droiddesk
-keytool -genkeypair -v -keystore ~/.droiddesk/droiddesk-release.jks \
-  -alias droiddesk -keyalg RSA -keysize 4096 -validity 10000
-```
+## İmza anahtarı
 
-Then create `app/android/key.properties` (git-ignored):
+Bütün sürümler aynı anahtarla imzalanmalı, yoksa Android güncellemeyi reddeder. Anahtar depoya konmaz, yedeği saklanmalıdır. Actions şu gizli değerleri kullanır:
 
-```properties
-storeFile=/Users/<you>/.droiddesk/droiddesk-release.jks
-storePassword=<store password>
-keyAlias=droiddesk
-keyPassword=<key password>
-```
+- `PADROID_KEYSTORE_BASE64`
+- `PADROID_KEYSTORE_PASSWORD`
+- `PADROID_KEY_ALIAS`
+- `PADROID_KEY_PASSWORD`
 
-CI can use the environment variables `DROIDDESK_KEYSTORE`,
-`DROIDDESK_KEYSTORE_PASSWORD`, `DROIDDESK_KEY_ALIAS` and `DROIDDESK_KEY_PASSWORD`
-instead. Without a key the release build falls back to the debug key; such an
-APK installs fine but cannot update a published release.
+Yerelde `app/android/key.properties` (git dışında) ya da `DROIDDESK_KEYSTORE`, `DROIDDESK_KEYSTORE_PASSWORD`, `DROIDDESK_KEY_ALIAS`, `DROIDDESK_KEY_PASSWORD` ortam değişkenleri kullanılır. Anahtar yoksa APK deneme anahtarıyla imzalanır ve yayındaki sürümü güncelleyemez.
 
-Releases up to v1.1.0 were signed with a debug key, so users on those versions
-must install the first key-signed release manually once. From then on updates
-install from inside the app.
-
-## Each release
-
-1. Bump `version:` in `app/pubspec.yaml`, both parts: `1.2.0+3` (name + build number).
-2. Build: `cd app && flutter build apk --release`
-3. Create a GitHub release on `orailnoor/DroidDesk` with tag `v1.2.0` (must match the
-   version name) and attach `app/build/app/outputs/flutter-apk/app-release.apk`.
-   The first `.apk` asset is what the app downloads.
-4. The release notes are shown in the in-app update sheet; keep them short.
-
-Drafts and pre-releases are ignored by the update check.
+Açık lisans maddeleri: [COMPLIANCE.md](COMPLIANCE.md).
