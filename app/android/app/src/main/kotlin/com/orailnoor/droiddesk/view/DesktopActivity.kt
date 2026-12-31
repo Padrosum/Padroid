@@ -77,6 +77,7 @@ class DesktopActivity : Activity() {
     private var loadingMessageIndex = 0
     private var loadingStartedAt = 0L
     private var estimatedLoadingSeconds = 30
+    private var loadingFailure: View? = null
     private val loadingMessages = listOf(
         "Cebindeki Linux uyanıyor",
         "Android, Linux’a bağlanıyor",
@@ -137,7 +138,7 @@ class DesktopActivity : Activity() {
         shouldStartSession = intent.getBooleanExtra("startSession", false)
         sessionMode = intent.getStringExtra("mode") ?: if (chrootRuntime.hasRoot()) "chroot" else "termux"
         desktopEnv = intent.getStringExtra("de") ?: "xfce4"
-        estimatedLoadingSeconds = if (shouldStartSession) 30 else 10
+        estimatedLoadingSeconds = startEstimate()
 
         requestWindowFeature(Window.FEATURE_NO_TITLE)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -170,6 +171,12 @@ class DesktopActivity : Activity() {
         restartSessionIfStopped()
     }
 
+    private fun startEstimate(starting: Boolean = shouldStartSession): Int = when {
+        !starting -> 10
+        desktopEnv == LinuxRuntime.LOMIRI -> 90
+        else -> 30
+    }
+
     private fun isSessionRunning(): Boolean =
         if (sessionMode == "chroot") chrootRuntime.isRunning() else linuxRuntime.isRunning()
 
@@ -189,7 +196,8 @@ class DesktopActivity : Activity() {
             bringToFront()
         }
         logoAnimator?.start()
-        estimatedLoadingSeconds = 30
+        estimatedLoadingSeconds = startEstimate(starting = true)
+        loadingFailure?.visibility = View.GONE
         loadingStartedAt = android.os.SystemClock.elapsedRealtime()
         loadingMessageHandler.postDelayed(loadingMessageTicker, 5_000)
         loadingMessageHandler.postDelayed(loadingEstimateTicker, 1_000)
@@ -638,11 +646,22 @@ class DesktopActivity : Activity() {
                     startIntentListener(rootfsPath)
                 } else {
                     linuxRuntime.startSession(desktopEnv, "x11")
+                    if (!linuxRuntime.isRunning()) {
+                        showStartFailure("Oturum başlatılamadı")
+                        return@Thread
+                    }
                 }
                 val ready = if (sessionMode == "chroot") {
                     chrootRuntime.waitForDesktopReady(desktopEnv)
                 } else {
                     linuxRuntime.waitForDesktopReady(desktopEnv)
+                }
+                if (!ready && desktopEnv == LinuxRuntime.LOMIRI) {
+                    showStartFailure(
+                        if (linuxRuntime.isRunning()) "Ubuntu Phone 4 dakikada açılmadı"
+                        else "Ubuntu Phone açılırken kapandı",
+                    )
+                    return@Thread
                 }
                 revealDesktop(ready)
             } catch (error: Throwable) {
@@ -790,7 +809,42 @@ class DesktopActivity : Activity() {
 
     private fun showX11Error(message: String, error: Throwable?) {
         Log.e(TAG, message, error)
-        Toast.makeText(this, "X11 hatası: $message", Toast.LENGTH_LONG).show()
+        if (desktopRevealed) {
+            Toast.makeText(this, "X11 hatası: $message", Toast.LENGTH_LONG).show()
+        } else {
+            showStartFailure("X11 hatası: $message" + (error?.message?.let { "\n$it" } ?: ""))
+        }
+    }
+
+    /** Replaces the endless wait with the reason and the last session output. */
+    private fun showStartFailure(reason: String) {
+        Log.e(TAG, "Start failed: $reason")
+        runOnUiThread {
+            if (desktopRevealed || isFinishing || isDestroyed) return@runOnUiThread
+            loadingMessageHandler.removeCallbacks(loadingMessageTicker)
+            loadingMessageHandler.removeCallbacks(loadingEstimateTicker)
+            logoAnimator?.stop()
+            val overlay = loadingOverlay ?: return@runOnUiThread
+            val padding = (20 * resources.displayMetrics.density).toInt()
+            loadingFailure?.let(overlay::removeView)
+            loadingFailure = android.widget.ScrollView(this).apply {
+                setBackgroundColor(Color.rgb(18, 20, 26))
+                isFillViewport = true
+                addView(TextView(this@DesktopActivity).apply {
+                    setPadding(padding, padding * 2, padding, padding)
+                    setTextColor(Color.WHITE)
+                    textSize = 13f
+                    setTextIsSelectable(true)
+                    text = "$reason\n\nBu ekranın görüntüsünü alıp gönder. Yeniden denemek için geri çık, " +
+                        "oturumu durdur ve tekrar başlat.\n\n" +
+                        LinuxRuntime.lastSessionOutput().takeLast(2_500).ifEmpty { "Oturum hiç çıktı vermedi." }
+                })
+            }.also {
+                overlay.addView(it, FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
+                ))
+            }
+        }
     }
 
     private fun startIntentListener(rootfsPath: String) {

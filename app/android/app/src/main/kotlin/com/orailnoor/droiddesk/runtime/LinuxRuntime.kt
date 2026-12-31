@@ -76,6 +76,15 @@ class LinuxRuntime(private val context: Context) {
         // wrappers operate on the same session.
         @Volatile private var sessionProcess: Process? = null
         @Volatile private var dbusProcess: Process? = null
+        @Volatile private var sessionDesktop = ""
+
+        /** Last output of the session, shown when the desktop does not open. */
+        private val sessionOutput = StringBuilder()
+        private fun addSessionOutput(text: String) = synchronized(sessionOutput) {
+            sessionOutput.append(text)
+            if (sessionOutput.length > 6_000) sessionOutput.delete(0, sessionOutput.length - 4_000)
+        }
+        fun lastSessionOutput(): String = synchronized(sessionOutput) { sessionOutput.toString().trim() }
     }
 
     @Volatile private var activeCommandProcess: Process? = null
@@ -1596,7 +1605,7 @@ class LinuxRuntime(private val context: Context) {
         onProgress?.invoke(0.34, "X11 ve ses paketleri kuruluyor...")
         // DroidDesk embeds the X server, so termux-x11-nightly is deliberately
         // not installed. All desktops connect to the service's DISPLAY=:0.
-        if (!installPackageGroup("pkg install -y xorg-xrandr pulseaudio xclip")) {
+        if (!installPackageGroup("pkg install -y xorg-xrandr pulseaudio xclip xkeyboard-config")) {
             Log.e(TAG, "Native X11 runtime package install failed")
             return false
         }
@@ -2264,6 +2273,8 @@ class LinuxRuntime(private val context: Context) {
             }
             .start()
         sessionProcess = startedSession
+        sessionDesktop = selectedDesktop
+        synchronized(sessionOutput) { sessionOutput.setLength(0) }
 
         Thread {
             try {
@@ -2271,7 +2282,9 @@ class LinuxRuntime(private val context: Context) {
                 val buffer = CharArray(1024)
                 var charsRead: Int
                 while (reader.read(buffer).also { charsRead = it } != -1) {
-                    Log.d(TAG, "DESKTOP: " + String(buffer, 0, charsRead))
+                    val text = String(buffer, 0, charsRead)
+                    Log.d(TAG, "DESKTOP: $text")
+                    addSessionOutput(text)
                 }
             } catch (error: java.io.IOException) {
                 // destroyForcibly() closes the pipe during a normal shutdown.
@@ -2286,9 +2299,11 @@ class LinuxRuntime(private val context: Context) {
     fun waitForDesktopReady(desktopEnv: String = "xfce4", timeoutMs: Long = 45_000): Boolean {
         if (normalizedDesktop(desktopEnv) == LOMIRI) {
             // First start under PRoot is slow; oturum.sh creates the file once the shell is up.
-            val lomiriDeadline = System.currentTimeMillis() + maxOf(timeoutMs, 120_000)
+            val lomiriDeadline = System.currentTimeMillis() + maxOf(timeoutMs, 240_000)
+            var started = false
             while (System.currentTimeMillis() < lomiriDeadline) {
                 if (File(tmpDir, LOMIRI_READY).exists()) return true
+                if (isRunning()) started = true else if (started) return false
                 Thread.sleep(200)
             }
             Log.w(TAG, "Timed out waiting for Lomiri")
@@ -2331,7 +2346,8 @@ class LinuxRuntime(private val context: Context) {
             // Let it stop them first, then clear whatever is left.
             val root = processPid(it)
             val children = root?.let(::descendantPids).orEmpty()
-            if (File(tmpDir, LOMIRI_READY).delete()) {
+            File(tmpDir, LOMIRI_READY).delete()
+            if (sessionDesktop == LOMIRI) {
                 children.forEach { pid -> android.os.Process.sendSignal(pid, 15) }
                 it.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
                 children.asReversed().forEach { pid -> android.os.Process.sendSignal(pid, 9) }

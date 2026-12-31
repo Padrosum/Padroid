@@ -55,9 +55,9 @@ for _ in $(seq 1 50); do
   sleep 0.1
 done
 (
-  for _ in $(seq 1 120); do [ -S "$XDG_RUNTIME_DIR/wayland-0" ] && break; sleep 0.25; done
-  for _ in $(seq 1 120); do adli com.lomiri.Shell && break; sleep 0.25; done
-  sleep 2; touch /tmp/lomiri-hazir
+  # Uygulama 4 dakika bekler; kabuk gelmeden "hazır" denmez.
+  for _ in $(seq 1 480); do [ -S "$XDG_RUNTIME_DIR/wayland-0" ] && break; sleep 0.25; done
+  for _ in $(seq 1 480); do adli com.lomiri.Shell && { sleep 2; touch /tmp/lomiri-hazir; break; }; sleep 0.25; done
   export QT_QPA_PLATFORM=wayland
   maliit-server >/dev/null 2>&1 &
   U=$(ls /usr/lib/*/lomiri-url-dispatcher/lomiri-url-dispatcher 2>/dev/null | head -1)

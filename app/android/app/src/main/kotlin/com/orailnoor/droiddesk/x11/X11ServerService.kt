@@ -117,10 +117,17 @@ class X11ServerService : Service() {
         Os.setenv("PREFIX", File(filesDir, "usr").absolutePath, true)
         Os.setenv("HOME", filesDir.absolutePath, true)
 
-        val installedXkbRoot = File(filesDir, "usr/share/X11/xkb")
-        val rootfsXkbRoot = File(filesDir, "rootfs/usr/share/X11/xkb")
-        val xkbRoot = if (installedXkbRoot.exists()) installedXkbRoot else rootfsXkbRoot
-        if (xkbRoot.exists()) {
+        // The server exits without keyboard data. Lomiri installs made by 0.1.0 have it only
+        // inside the Debian guest.
+        val xkbRoot = listOf(
+            "usr/share/X11/xkb",
+            "usr/share/xkeyboard-config-2",
+            "rootfs/usr/share/X11/xkb",
+            "usr/var/lib/proot-distro/containers/debian/rootfs/usr/share/X11/xkb",
+            "usr/var/lib/proot-distro/installed-rootfs/debian/usr/share/X11/xkb",
+        ).map { File(filesDir, it) }.firstOrNull { File(it, "rules/evdev").exists() }
+        if (xkbRoot != null) {
+            Log.i(TAG, "XKB config root: $xkbRoot")
             Os.setenv("XKB_CONFIG_ROOT", xkbRoot.absolutePath, true)
         } else {
             Log.w(TAG, "XKB config root not found")
