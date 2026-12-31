@@ -18,7 +18,7 @@ import com.orailnoor.droiddesk.runtime.AndroidAppBridge
 import com.orailnoor.droiddesk.runtime.ChrootRuntime
 import com.orailnoor.droiddesk.runtime.LinuxRuntime
 import com.orailnoor.droiddesk.view.DesktopActivity
-import com.orailnoor.droiddesk.x11.X11ServerService
+import com.orailnoor.droiddesk.x11.X11ServiceClient
 import kotlin.concurrent.thread
 
 /**
@@ -49,7 +49,7 @@ class DroidDeskService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            stopDesktop()
+            stopDesktop(startId)
             return START_NOT_STICKY
         }
         val notification = buildNotification("Linux masaüstü çalışıyor")
@@ -77,7 +77,7 @@ class DroidDeskService : Service() {
     }
 
     /** Same teardown as the Flutter "stopLinux" call, triggered from the notification. */
-    private fun stopDesktop() {
+    private fun stopDesktop(startId: Int) {
         if (stopping) return
         stopping = true
         DesktopActivity.finishIfOpen()
@@ -86,12 +86,15 @@ class DroidDeskService : Service() {
                 val chrootRuntime = ChrootRuntime(this)
                 if (chrootRuntime.isRunning()) chrootRuntime.stopSession()
                 LinuxRuntime(this).stopSession()
-                stopService(Intent(this, X11ServerService::class.java))
+                X11ServiceClient.stopServer(this)
             } catch (error: Exception) {
                 Log.e(TAG, "Failed to stop the Linux desktop from the notification", error)
             }
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            stopping = false
+            // False when Linux was started again meanwhile; the service must then stay.
+            if (stopSelfResult(startId)) {
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            }
         }
     }
 
@@ -131,12 +134,12 @@ class DroidDeskService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("DroidDesk")
+            .setContentTitle("Padroid")
             .setContentText(contentText)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentIntent(openIntent)
-            .addAction(0, "Open", openIntent)
-            .addAction(0, "Stop", stopIntent)
+            .addAction(0, "Aç", openIntent)
+            .addAction(0, "Durdur", stopIntent)
             .setOngoing(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)

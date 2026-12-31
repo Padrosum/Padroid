@@ -203,7 +203,11 @@ class HomeScreen extends StatelessWidget {
                                 title: state.isRunning
                                     ? 'Durdur'
                                     : 'Masaüstünü aç',
-                                subtitle: state.isRunning
+                                subtitle: state.sessionBusy
+                                    ? (state.isRunning
+                                          ? 'Durduruluyor…'
+                                          : 'Başlatılıyor…')
+                                    : state.isRunning
                                     ? 'Linux ortamını kapat'
                                     : 'Linux arayüzünü aç',
                                 color: state.isRunning

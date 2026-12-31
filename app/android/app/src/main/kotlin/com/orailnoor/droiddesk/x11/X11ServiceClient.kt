@@ -20,6 +20,19 @@ class X11ServiceClient(
     companion object {
         /** X11 service process currently attached to the UI process's native client. */
         @Volatile var connectedServerPid: Int = -1
+        private const val RECONNECT_MS = 10_000L
+
+        /** Stops the X server and waits until its process is gone, so a new start gets a clean one. */
+        fun stopServer(context: Context) {
+            val pid = connectedServerPid
+            context.stopService(Intent(context, X11ServerService::class.java))
+            if (pid <= 0) return
+            val process = java.io.File("/proc/$pid")
+            val deadline = System.currentTimeMillis() + 2_000
+            while (process.exists() && System.currentTimeMillis() < deadline) Thread.sleep(50)
+            if (process.exists()) android.os.Process.killProcess(pid)
+            connectedServerPid = -1
+        }
     }
 
     private val appContext = context.applicationContext
@@ -30,8 +43,18 @@ class X11ServiceClient(
     private val active = AtomicBoolean(false)
     private var bound = false
 
+    // A start right after a stop can meet the old server process while it exits. Android then
+    // starts a new one and connects again, so only a lasting loss is an error.
+    private val lostConnection = Runnable { postError("X11 hizmetinin bağlantısı koptu", null) }
+    private var losses = 0
+    private fun waitForReconnect() {
+        mainHandler.removeCallbacks(lostConnection)
+        if (++losses > 2) lostConnection.run() else mainHandler.postDelayed(lostConnection, RECONNECT_MS)
+    }
+
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            mainHandler.removeCallbacks(lostConnection)
             val service = IX11Service.Stub.asInterface(binder)
             executor.execute {
                 try {
@@ -57,6 +80,8 @@ class X11ServiceClient(
                             logcatFd?.close()
                         }
                     }
+                } catch (error: android.os.DeadObjectException) {
+                    // onServiceDisconnected follows and handles it.
                 } catch (error: Throwable) {
                     postError("X11 hizmetiyle konuşulamadı", error)
                 }
@@ -64,15 +89,15 @@ class X11ServiceClient(
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
-            if (active.get()) postError("X11 hizmetinin bağlantısı koptu", null)
+            if (active.get()) waitForReconnect()
         }
 
         override fun onBindingDied(name: ComponentName) {
-            if (active.get()) postError("The X11 service binding died", null)
+            if (active.get()) postError("X11 hizmeti kapandı", null)
         }
 
         override fun onNullBinding(name: ComponentName) {
-            if (active.get()) postError("The X11 service returned a null binding", null)
+            if (active.get()) postError("X11 hizmeti yanıt vermedi", null)
         }
     }
 
@@ -84,11 +109,12 @@ class X11ServiceClient(
         // running so returning to the desktop can reuse the live connection.
         appContext.startService(intent)
         bound = appContext.bindService(intent, connection, Context.BIND_AUTO_CREATE)
-        if (!bound) postError("Android refused the X11 service binding", null)
+        if (!bound) postError("Android X11 hizmetini açmadı", null)
     }
 
     fun disconnect() {
         if (!active.getAndSet(false)) return
+        mainHandler.removeCallbacks(lostConnection)
         if (bound) {
             appContext.unbindService(connection)
             bound = false

@@ -65,6 +65,10 @@ class AppState extends ChangeNotifier {
   bool get isDarkMode => DroidTheme.isDark;
   bool get isBootstrapped => _isBootstrapped;
   bool get isRunning => _isRunning;
+  bool _sessionBusy = false;
+
+  /// Başlatma ya da durdurma sürüyor; düğme bu sırada yeniden basılmaz.
+  bool get sessionBusy => _sessionBusy;
   bool get hasRoot => _hasRoot;
   String get installedDistro => _installedDistro;
   String get installedDE => _installedDE;
@@ -778,6 +782,9 @@ class AppState extends ChangeNotifier {
     int width = 1920,
     int height = 1080,
   }) async {
+    if (_sessionBusy) return;
+    _sessionBusy = true;
+    notifyListeners();
     try {
       _errorMessage = null;
       final started = await DroidDeskPlatform.startLinux(
@@ -793,6 +800,8 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       _errorMessage = 'Başlatılamadı: $e';
+    } finally {
+      _sessionBusy = false;
       notifyListeners();
     }
   }
@@ -807,12 +816,16 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> stopLinux() async {
+    if (_sessionBusy) return;
+    _sessionBusy = true;
+    notifyListeners();
     try {
       await DroidDeskPlatform.stopLinux();
       _isRunning = false;
-      notifyListeners();
     } catch (e) {
       _errorMessage = 'Durdurulamadı: $e';
+    } finally {
+      _sessionBusy = false;
       notifyListeners();
     }
   }

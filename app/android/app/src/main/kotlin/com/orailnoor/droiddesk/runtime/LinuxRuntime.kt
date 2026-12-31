@@ -76,7 +76,11 @@ class LinuxRuntime(private val context: Context) {
         // wrappers operate on the same session.
         @Volatile private var sessionProcess: Process? = null
         @Volatile private var dbusProcess: Process? = null
-        @Volatile private var sessionDesktop = ""
+
+        private const val SESSION_MARK = "PADROID_SESSION"
+
+        /** A start waits for a running stop, and the other way round. */
+        private val sessionLock = Any()
 
         /** Last output of the session, shown when the desktop does not open. */
         private val sessionOutput = StringBuilder()
@@ -2116,7 +2120,10 @@ class LinuxRuntime(private val context: Context) {
 
     // ── Session Management ──
 
-    fun startSession(desktopEnv: String = "xfce4", mode: String = "x11", width: Int = 1920, height: Int = 1080) {
+    fun startSession(desktopEnv: String = "xfce4", mode: String = "x11", width: Int = 1920, height: Int = 1080) =
+        synchronized(sessionLock) { startSessionLocked(desktopEnv) }
+
+    private fun startSessionLocked(desktopEnv: String) {
         val selectedDesktop = normalizedDesktop(desktopEnv)
         extractBootstrapIfNeeded(context)
 
@@ -2129,6 +2136,7 @@ class LinuxRuntime(private val context: Context) {
             Log.e(TAG, "Cannot start session — not bootstrapped")
             return
         }
+        killSessionProcesses()
 
         patchShebangs()
         patchElfRunpaths(prefixDir)
@@ -2231,6 +2239,7 @@ class LinuxRuntime(private val context: Context) {
                 .also { pb ->
                     pb.environment().clear()
                     pb.environment().putAll(getTermuxEnv())
+                    pb.environment()[SESSION_MARK] = "1"
                 }
                 .start()
             dbusProcess = startedDbus
@@ -2279,6 +2288,7 @@ class LinuxRuntime(private val context: Context) {
                     "oturum.sh",
                     mapOf(
                         "DISPLAY" to ":0",
+                        SESSION_MARK to "1",
                         "LANG" to "tr_TR.UTF-8",
                         "PULSE_SERVER" to "unix:/tmp/$LOMIRI_PULSE",
                         "TZ" to java.util.TimeZone.getDefault().id,
@@ -2342,10 +2352,10 @@ class LinuxRuntime(private val context: Context) {
             .also { pb ->
                 pb.environment().clear()
                 pb.environment().putAll(getTermuxEnv())
+                pb.environment()[SESSION_MARK] = "1"
             }
             .start()
         sessionProcess = startedSession
-        sessionDesktop = selectedDesktop
         synchronized(sessionOutput) { sessionOutput.setLength(0) }
 
         Thread {
@@ -2411,27 +2421,57 @@ class LinuxRuntime(private val context: Context) {
         return false
     }
 
-    fun stopSession() {
+    fun stopSession() = synchronized(sessionLock) {
         Log.i(TAG, "Stopping Linux session...")
+        File(tmpDir, LOMIRI_READY).delete()
+        killSessionProcesses()
         sessionProcess?.let {
-            // Killing PRoot alone would leave its guest processes behind untranslated.
-            // Let it stop them first, then clear whatever is left.
-            val root = processPid(it)
-            val children = root?.let(::descendantPids).orEmpty()
-            File(tmpDir, LOMIRI_READY).delete()
-            if (sessionDesktop == LOMIRI) {
-                children.forEach { pid -> android.os.Process.sendSignal(pid, 15) }
-                it.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
-                children.asReversed().forEach { pid -> android.os.Process.sendSignal(pid, 9) }
-            }
             it.destroyForcibly()
-            it.waitFor()
+            it.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)
         }
         sessionProcess = null
         dbusProcess?.destroyForcibly()
         dbusProcess = null
         Log.i(TAG, "Session stopped")
     }
+
+    /**
+     * Ends everything started by a session, including services that detached themselves and
+     * sessions left by an earlier app process. They are recognised by [SESSION_MARK] in their
+     * environment, which every child inherits.
+     */
+    private fun killSessionProcesses() {
+        val root = sessionProcess?.takeIf { it.isAlive }?.let(::processPid)
+        fun remaining(): Set<Int> = markedPids() + root?.let(::descendantPids).orEmpty()
+
+        var pids = remaining()
+        if (pids.isEmpty()) return
+        Log.i(TAG, "Ending ${pids.size} session processes")
+        // PRoot (the root process) must outlive its guests, so it is not asked to quit.
+        pids.filter { it != root }.forEach { android.os.Process.sendSignal(it, 15) }
+        val deadline = System.currentTimeMillis() + 2_000
+        while (pids.any { it != root } && System.currentTimeMillis() < deadline) {
+            Thread.sleep(100)
+            pids = remaining()
+        }
+        repeat(10) {
+            pids = remaining()
+            if (pids.isEmpty()) return
+            pids.forEach { android.os.Process.sendSignal(it, 9) }
+            Thread.sleep(100)
+        }
+        Log.w(TAG, "Session processes still present: ${remaining()}")
+    }
+
+    private fun markedPids(): Set<Int> = File("/proc").list().orEmpty()
+        .mapNotNull(String::toIntOrNull)
+        .filter { it != android.os.Process.myPid() }
+        .filter { pid ->
+            // Zombies and other users' processes read as empty or fail.
+            runCatching { File("/proc/$pid/environ").readText() }.getOrDefault("")
+                .split('\u0000').contains("$SESSION_MARK=1")
+        }
+        .toSet()
 
     // ── Command Execution ──
 
@@ -2523,6 +2563,9 @@ class LinuxRuntime(private val context: Context) {
             type = type.superclass
         }
         requireNotNull(pidField).apply { isAccessible = true }.getInt(process)
+    }.recoverCatching {
+        // Process[pid=1234, ...] stays readable when the field is not.
+        Regex("pid=(\\d+)").find(process.toString())!!.groupValues[1].toInt()
     }.onFailure { Log.w(TAG, "Could not inspect package process PID", it) }
         .getOrNull()
 

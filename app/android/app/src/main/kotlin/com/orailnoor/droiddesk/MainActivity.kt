@@ -19,7 +19,6 @@ import com.orailnoor.droiddesk.runtime.AndroidAppBridge
 import com.orailnoor.droiddesk.runtime.AppUpdater
 import com.orailnoor.droiddesk.runtime.DesktopIntegration
 import com.orailnoor.droiddesk.view.AndroidSurfaceViewFactory
-import com.orailnoor.droiddesk.x11.X11ServerService
 import kotlin.concurrent.thread
 import android.util.Log
 import android.widget.Toast
@@ -835,7 +834,7 @@ class MainActivity : FlutterActivity() {
                             chrootRuntime.stopSession()
                         }
                         linuxRuntime.stopSession()
-                        stopService(Intent(this@MainActivity, X11ServerService::class.java))
+                        com.orailnoor.droiddesk.x11.X11ServiceClient.stopServer(applicationContext)
                         stopForegroundService()
                         runOnUiThread { result.success(true) }
                     }
