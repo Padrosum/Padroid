@@ -78,6 +78,8 @@ class DesktopActivity : Activity() {
     private var loadingStartedAt = 0L
     private var estimatedLoadingSeconds = 30
     private var loadingFailure: View? = null
+    private var shellSwiping = false
+    private val phoneShell get() = desktopEnv == LinuxRuntime.LOMIRI
     private val loadingMessages = listOf(
         "Cebindeki Linux uyanıyor",
         "Android, Linux’a bağlanıyor",
@@ -119,6 +121,11 @@ class DesktopActivity : Activity() {
     companion object {
         private const val TAG = "DesktopActivity"
         private const val COLLAPSED_IDLE_ALPHA = 0.4f
+
+        // X Input 2 event types, as in InputEventSender.
+        private const val TOUCH_BEGIN = 18
+        private const val TOUCH_UPDATE = 19
+        private const val TOUCH_END = 20
         private const val COLLAPSED_FADE_DELAY_MS = 3_000L
         private var current: java.lang.ref.WeakReference<DesktopActivity>? = null
 
@@ -139,6 +146,8 @@ class DesktopActivity : Activity() {
         sessionMode = intent.getStringExtra("mode") ?: if (chrootRuntime.hasRoot()) "chroot" else "termux"
         desktopEnv = intent.getStringExtra("de") ?: "xfce4"
         estimatedLoadingSeconds = startEstimate()
+        // Lomiri keeps the size it started with.
+        if (phoneShell) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
 
         requestWindowFeature(Window.FEATURE_NO_TITLE)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -268,11 +277,22 @@ class DesktopActivity : Activity() {
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         )
+        if (phoneShell) {
+            // Lomiri's top panel must not sit behind the camera hole.
+            params.topMargin = placeholder.rootWindowInsets?.displayCutout?.safeInsetTop ?: 0
+            params.bottomMargin = addPhoneBar()
+        }
         // TermuxMainActivity retains its LorieView singleton across activity
         // recreation. Detach it from the previous activity's container before
         // attaching it here, otherwise Android throws "child already has a parent".
         (lorieView!!.parent as? ViewGroup)?.removeView(lorieView)
         placeholder.addView(lorieView, params)
+        if (phoneShell && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // Edge swipes belong to Lomiri, not to Android's back gesture.
+            lorieView!!.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+                view.systemGestureExclusionRects = listOf(android.graphics.Rect(0, 0, view.width, view.height))
+            }
+        }
         loadingOverlay?.bringToFront()
         Log.i(TAG, "LorieView added to placeholder")
 
@@ -296,6 +316,63 @@ class DesktopActivity : Activity() {
                 Log.i(TAG, "LorieView surfaceDestroyed")
             }
         }.also { lorieView!!.holder.addCallback(it) }
+    }
+
+    /** Buttons for Lomiri's invisible edge swipes. Returns the bar height. */
+    private fun addPhoneBar(): Int {
+        val density = resources.displayMetrics.density
+        val height = (52 * density).toInt()
+        fun button(icon: Int, label: String, swipe: () -> Unit) = Button(this).apply {
+            text = label
+            isAllCaps = false
+            textSize = 12f
+            minWidth = 0
+            minHeight = 0
+            setTextColor(Color.WHITE)
+            background = RippleDrawable(ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), null, null)
+            stateListAnimator = null
+            compoundDrawablePadding = 0
+            setPadding(0, (5 * density).toInt(), 0, (3 * density).toInt())
+            setCompoundDrawablesRelativeWithIntrinsicBounds(0, icon, 0, 0)
+            setOnClickListener { swipe() }
+        }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.BLACK)
+            listOf(
+                button(R.drawable.ic_dd_menu, "Menü") { swipeShell(0f, 0.5f, 0.95f, 0.5f) },
+                button(R.drawable.ic_dd_switch, "Geçiş") { swipeShell(1f, 0.5f, 0.08f, 0.5f) },
+                button(R.drawable.ic_dd_panel, "Panel") { swipeShell(0.94f, 0f, 0.94f, 0.75f) },
+            ).forEach { addView(it, LinearLayout.LayoutParams(0, height, 1f)) }
+        }
+        placeholder.addView(
+            bar,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, height, Gravity.BOTTOM),
+        )
+        return height
+    }
+
+    /** Sends a one-finger swipe to the shell; positions are fractions of its screen. */
+    private fun swipeShell(fromX: Float, fromY: Float, toX: Float, toY: Float) {
+        val view = lorieView ?: return
+        if (!desktopRevealed || shellSwiping) return
+        shellSwiping = true
+        val scale = 100f / X11InputController.DISPLAY_SCALE_PERCENT
+        val maxX = view.width * scale - 2
+        val maxY = view.height * scale - 2
+        val steps = 14
+        for (step in 0..steps) {
+            loadingMessageHandler.postDelayed({
+                val part = step / steps.toFloat()
+                val x = (1 + (fromX + (toX - fromX) * part) * (maxX - 1)).toInt()
+                val y = (1 + (fromY + (toY - fromY) * part) * (maxY - 1)).toInt()
+                view.sendTouchEvent(if (step == 0) TOUCH_BEGIN else TOUCH_UPDATE, 0, x, y)
+                if (step == steps) {
+                    view.sendTouchEvent(TOUCH_END, 0, x, y)
+                    shellSwiping = false
+                }
+            }, step * 25L)
+        }
     }
 
     private fun connectToX11Service() {
@@ -329,7 +406,7 @@ class DesktopActivity : Activity() {
         if (inputController == null) {
             inputController = X11InputController(
                 lorieView!!,
-                phoneShell = desktopEnv == LinuxRuntime.LOMIRI,
+                phoneShell = phoneShell,
                 onThreeFingerTap = ::toggleKeyboard,
             )
         }

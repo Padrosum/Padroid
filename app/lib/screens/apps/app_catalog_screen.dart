@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:droiddesk/models/linux_interface.dart';
 import 'package:droiddesk/services/platform_bridge.dart';
 import 'package:droiddesk/state/app_state.dart';
 import 'package:droiddesk/theme/droid_theme.dart';
@@ -17,7 +18,7 @@ class AppCatalogScreen extends StatefulWidget {
 }
 
 class _AppCatalogScreenState extends State<AppCatalogScreen> {
-  static const _featured = [
+  static const _desktopFeatured = [
     _FeaturedApp(
       'firefox',
       'Firefox',
@@ -91,6 +92,63 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
       iconNames: ['display-im6.q16'],
     ),
   ];
+
+  /// Ubuntu Phone uygulamaları Debian deposundan gelir; adlar farklıdır.
+  static const _phoneFeatured = [
+    _FeaturedApp(
+      'firefox-esr',
+      'Firefox',
+      'Hızlı, gizliliğe önem veren tarayıcı.',
+      Icons.public_rounded,
+      Color(0xFFFF7139),
+      iconNames: ['firefox'],
+    ),
+    _FeaturedApp(
+      'libreoffice-writer',
+      'LibreOffice',
+      'Belge, tablo ve sunum.',
+      Icons.description_rounded,
+      Color(0xFF18A303),
+      iconNames: ['libreoffice-startcenter', 'libreoffice-main'],
+    ),
+    _FeaturedApp(
+      'gimp',
+      'GIMP',
+      'Resim düzenleme ve tasarım.',
+      Icons.brush_rounded,
+      Color(0xFF9A7654),
+      iconNames: ['gimp'],
+    ),
+    _FeaturedApp(
+      'vlc',
+      'VLC',
+      'Neredeyse her ses ve videoyu oynatır.',
+      Icons.play_circle_rounded,
+      Color(0xFFFF8800),
+      iconNames: ['vlc'],
+    ),
+    _FeaturedApp(
+      'mousepad',
+      'Mousepad',
+      'Sade metin düzenleyici.',
+      Icons.edit_note_rounded,
+      Color(0xFF23A8F2),
+      iconNames: ['mousepad'],
+    ),
+    _FeaturedApp(
+      'nodejs',
+      'Node.js + npm',
+      'JavaScript ortamı ve paket yöneticisi.',
+      Icons.javascript_rounded,
+      Color(0xFF68A063),
+      iconNames: [],
+    ),
+  ];
+
+  bool get _phone =>
+      context.read<AppState>().activeInterface == LinuxInterface.lomiri;
+  List<_FeaturedApp> get _featured =>
+      _phone ? _phoneFeatured : _desktopFeatured;
 
   int _tab = 0;
   final _searchController = TextEditingController();
@@ -291,7 +349,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
                 child: DroidSegmentedTabs(
-                  labels: const ['Öne çıkan', 'Göz at', 'Güncel', 'Installed'],
+                  labels: const ['Öne çıkan', 'Göz at', 'Güncel', 'Kurulu'],
                   icons: const [
                     Icons.auto_awesome_rounded,
                     Icons.search_rounded,
@@ -331,7 +389,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
     final state = context.watch<AppState>();
     final apps = [
       ..._featured,
-      if (!state.hasRoot)
+      if (!state.hasRoot && !_phone)
         const _FeaturedApp(
           'proot_debian',
           'Debian uyumluluğu',
@@ -405,7 +463,7 @@ class _AppCatalogScreenState extends State<AppCatalogScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'FEATURED',
+            'ÖNE ÇIKAN',
             style: DroidTheme.label.copyWith(color: app.color, letterSpacing: 1),
           ),
           const SizedBox(height: 14),

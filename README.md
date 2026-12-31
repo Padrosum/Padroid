@@ -25,7 +25,10 @@ Lomiri, PRoot içindeki Debian 13'ten gelir ve uygulamanın kendi X sunucusuna �
 - `…/oturum.sh`: oturumu, göstergeleri ve ekran klavyesini başlatır
 - `…/systemd1.py`: uygulama başlatma için systemd'nin kullanılan bölümünü üstlenir
 - `…/saat.py`: saat dilimini göstergeye bildirir
+- `…/paket.sh`: mağazadan seçilen uygulamaları Debian'a kurar
 - `tools/lomiri-dokunma/`: X11 işaretçisini Lomiri'ye dokunma olarak verir (`dokunma.so`)
+
+PRoot'ta Firefox'un kum havuzu çalışmadığı için kapalıdır; önemli hesaplar için Android tarayıcısını kullan.
 
 Çizim yazılımla yapılır (llvmpipe), ekran kartı kullanılmaz. Telefon görüşmesi, SMS ve mobil veri Android'de kalır. Root'lu telefonda bu seçenek kapalıdır.
 

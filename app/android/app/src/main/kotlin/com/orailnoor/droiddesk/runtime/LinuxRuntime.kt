@@ -31,7 +31,7 @@ class LinuxRuntime(private val context: Context) {
         private const val LOMIRI_READY = "lomiri-hazir"
         private const val LOMIRI_PULSE = "padroid-pulse"
         private const val LOMIRI_HOME = "opt/padroid"
-        private val LOMIRI_FILES = listOf("kur.sh", "oturum.sh", "oturum-bus.conf", "systemd1.py", "saat.py", "dokunma.so")
+        private val LOMIRI_FILES = listOf("kur.sh", "oturum.sh", "oturum-bus.conf", "systemd1.py", "saat.py", "dokunma.so", "paket.sh")
 
         // ELF64 constants
         private const val ELFMAG0: Byte = 0x7f
@@ -313,6 +313,54 @@ class LinuxRuntime(private val context: Context) {
         return "mkdir -p '${tmpDir.absolutePath}/proot'; export TMPDIR='${tmpDir.absolutePath}'; " +
             "exec '${File(binDir, "proot-distro").absolutePath}' login debian " +
             "--bind '${tmpDir.absolutePath}:/tmp' $options -- bash /$LOMIRI_HOME/$script"
+    }
+
+    // ── Package store inside the Debian guest ──
+
+    /** Root of the package system the store works on: the guest while Lomiri is active. */
+    private fun storeGuest(): File? = if (getInstalledDE() == LOMIRI) debianRootfsDir() else null
+    private fun storeRoot(): File = storeGuest() ?: prefixDir
+
+    private fun guestPackages(packageName: String): List<String> = when (packageName) {
+        "firefox", "firefox-esr" -> listOf("firefox-esr", "firefox-esr-l10n-tr")
+        "libreoffice", "libreoffice-writer" -> listOf(
+            "libreoffice-writer", "libreoffice-calc", "libreoffice-impress", "libreoffice-gtk3", "libreoffice-l10n-tr",
+        )
+        "nodejs" -> listOf("nodejs", "npm")
+        "python" -> listOf("python3")
+        else -> listOf(packageName)
+    }
+
+    private fun changeGuestPackage(
+        packageName: String,
+        remove: Boolean,
+        onProgress: (Double, String) -> Unit,
+    ): Boolean {
+        val packages = guestPackages(packageName)
+        val main = packages.first()
+        onProgress(0.2, if (remove) "$main kaldırılıyor..." else "$main ve bağımlılıkları kuruluyor...")
+        writeLomiriFiles()
+        val output = executeCommand(
+            debianCommand("paket.sh ${if (remove) "kaldir" else "kur"} ${packages.joinToString(" ")}"),
+        )
+        if (packageOperationCancelled) {
+            onProgress(-1.0, "İşlem iptal edildi")
+            return false
+        }
+        val installed = installedPackageRecords().any { it["name"] == main }
+        val ok = installed != remove
+        if (ok) setStorePackageInstalled(main, installed)
+        else Log.e(TAG, "Guest package change failed for $main: ${output.takeLast(500)}")
+        onProgress(
+            if (ok) 1.0 else -1.0,
+            when {
+                ok && remove -> "$main kaldırıldı"
+                ok -> "$main kuruldu, Ubuntu Phone menüsünde"
+                remove -> "$main kaldırılamadı"
+                else -> "$main kurulamadı"
+            },
+        )
+        return ok
     }
 
     private fun installLomiri(onProgress: ((Double, String) -> Unit)?): Boolean {
@@ -1712,7 +1760,13 @@ class LinuxRuntime(private val context: Context) {
         if (!isBootstrapped()) return emptyList()
         val cleanQuery = query.trim().take(60)
         if (!cleanQuery.matches(Regex("[A-Za-z0-9+._ -]*"))) return emptyList()
-        val output = runQuickCommand("apt-cache search --names-only '${cleanQuery.ifEmpty { "." }}'")
+        val pattern = cleanQuery.ifEmpty { "." }
+        val output = if (storeGuest() != null) {
+            writeLomiriFiles()
+            runQuickCommand(debianCommand("paket.sh ara '$pattern'"))
+        } else {
+            runQuickCommand("apt-cache search --names-only '$pattern'")
+        }
         val installed = installedPackageRecords().associateBy { it["name"] as String }
         return output.lineSequence().mapNotNull { line ->
             val separator = line.indexOf(" - ")
@@ -1736,6 +1790,7 @@ class LinuxRuntime(private val context: Context) {
         val visible = storeInstalledPackages() + setOf(
             "firefox", "code-oss", "libreoffice", "gimp", "blender", "vlc",
             "nodejs", "python", "imagemagick",
+            "firefox-esr", "libreoffice-writer", "mousepad", "python3",
         )
         return installedPackageRecords()
             .filter { record ->
@@ -1753,6 +1808,7 @@ class LinuxRuntime(private val context: Context) {
             onProgress(-1.0, "Geçersiz paket adı")
             return false
         }
+        if (storeGuest() != null) return changeGuestPackage(packageName, remove = false, onProgress)
         onProgress(0.08, "Yarım kalan paket işlemleri onarılıyor...")
         installPackageGroup("dpkg --configure -a")
         if (packageOperationCancelled) {
@@ -1794,6 +1850,7 @@ class LinuxRuntime(private val context: Context) {
             onProgress(-1.0, "Bu paket Padroid için gerekli")
             return false
         }
+        if (storeGuest() != null) return changeGuestPackage(packageName, remove = true, onProgress)
         onProgress(0.15, "$packageName kaldırılıyor...")
         val output = executeCommand("apt-get remove -y $packageName")
         if (packageOperationCancelled) {
@@ -1815,12 +1872,18 @@ class LinuxRuntime(private val context: Context) {
      */
     fun getUpgradablePackages(refresh: Boolean): List<Map<String, Any>> {
         if (!isBootstrapped()) return emptyList()
-        if (refresh) {
+        val guest = storeGuest() != null
+        if (guest) {
+            writeLomiriFiles()
+        } else if (refresh) {
             runQuickCommand("timeout --signal=TERM --kill-after=5s 120s apt-get update >/dev/null 2>&1; true")
         }
+        val listCommand =
+            if (guest) debianCommand("paket.sh guncellenecek" + if (refresh) " yenile" else "")
+            else "apt list --upgradable 2>/dev/null"
         val installed = installedPackageRecords().associateBy { it["name"] as String }
         // Lines look like: name/stable 1.2-1 aarch64 [upgradable from: 1.1-1]
-        return runQuickCommand("apt list --upgradable 2>/dev/null").lineSequence().mapNotNull { line ->
+        return runQuickCommand(listCommand).lineSequence().mapNotNull { line ->
             if (!line.contains("[upgradable from:")) return@mapNotNull null
             val name = line.substringBefore('/').trim()
             if (!isSafePackageName(name) || isProtectedPackage(name)) return@mapNotNull null
@@ -1842,8 +1905,9 @@ class LinuxRuntime(private val context: Context) {
 
     /** Upgrades every package from [getUpgradablePackages]; core packages are never touched. */
     fun upgradeAllPackages(onProgress: (Double, String) -> Unit): Boolean {
+        val guest = storeGuest() != null
         onProgress(0.06, "Yarım kalan paket işlemleri onarılıyor...")
-        installPackageGroup("dpkg --configure -a")
+        if (!guest) installPackageGroup("dpkg --configure -a")
         if (packageOperationCancelled) return cancelled(onProgress)
         onProgress(0.14, "Güncelleme aranıyor...")
         val packages = getUpgradablePackages(refresh = true).map { it["name"] as String }
@@ -1854,16 +1918,19 @@ class LinuxRuntime(private val context: Context) {
         }
         onProgress(0.3, "${packages.size} paket güncelleniyor...")
         val output = executeCommand(
-            "DEBIAN_FRONTEND=noninteractive apt-get " +
+            if (guest) debianCommand("paket.sh guncelle")
+            else "DEBIAN_FRONTEND=noninteractive apt-get " +
                 "-o Dpkg::Options::=--force-confdef " +
                 "-o Dpkg::Options::=--force-confold " +
                 "install --only-upgrade -y ${packages.joinToString(" ")}",
         )
         if (packageOperationCancelled) return cancelled(onProgress)
         onProgress(0.88, "Bitiriliyor...")
-        patchShebangs(force = true)
-        executeCommand("timeout --signal=TERM --kill-after=5s 90s dpkg --configure -a")
-        refreshDesktopMenus()
+        if (!guest) {
+            patchShebangs(force = true)
+            executeCommand("timeout --signal=TERM --kill-after=5s 90s dpkg --configure -a")
+            refreshDesktopMenus()
+        }
         val remaining = getUpgradablePackages(refresh = false).size
         val ok = !output.startsWith("Error:") && remaining < packages.size
         onProgress(
@@ -1916,7 +1983,7 @@ class LinuxRuntime(private val context: Context) {
     }
 
     private fun installedPackageRecords(): List<Map<String, Any>> {
-        val statusFile = File(prefixDir, "var/lib/dpkg/status")
+        val statusFile = File(storeRoot(), "var/lib/dpkg/status")
         if (!statusFile.isFile) return emptyList()
         return statusFile.readText().split(Regex("\\n\\s*\\n")).mapNotNull { paragraph ->
             val fields = mutableMapOf<String, String>()
@@ -1948,8 +2015,10 @@ class LinuxRuntime(private val context: Context) {
     }
 
     private fun providesDesktopEntry(packageName: String): Boolean {
-        val fileList = File(prefixDir, "var/lib/dpkg/info/$packageName.list")
-        return fileList.isFile && fileList.useLines { lines ->
+        val fileList = listOf("$packageName.list", "$packageName:arm64.list")
+            .map { File(storeRoot(), "var/lib/dpkg/info/$it") }
+            .firstOrNull { it.isFile } ?: return false
+        return fileList.useLines { lines ->
             lines.any { it.contains("/share/applications/") && it.endsWith(".desktop") }
         }
     }
@@ -1974,19 +2043,22 @@ class LinuxRuntime(private val context: Context) {
             "apt", "bash", "coreutils", "dpkg", "termux-tools", "termux-am", "glibc-repo",
             "x11-repo", "tur-repo", "pulseaudio", "dbus", "python", "xfce4", "xfce4-session",
             "xfce4-panel", "xfdesktop", "xfwm4", "xfconf", "thunar", "xorg-xrandr",
+            "python3", "lomiri",
         )
+
+    private fun storeKey() = if (storeGuest() != null) "installed_debian" else "installed"
 
     private fun storeInstalledPackages(): Set<String> =
         context.getSharedPreferences("package_store", Context.MODE_PRIVATE)
-            .getStringSet("installed", emptySet())
+            .getStringSet(storeKey(), emptySet())
             ?.toSet()
             .orEmpty()
 
     private fun setStorePackageInstalled(packageName: String, installed: Boolean) {
         val preferences = context.getSharedPreferences("package_store", Context.MODE_PRIVATE)
-        val packages = preferences.getStringSet("installed", emptySet())?.toMutableSet() ?: mutableSetOf()
+        val packages = preferences.getStringSet(storeKey(), emptySet())?.toMutableSet() ?: mutableSetOf()
         if (installed) packages.add(packageName) else packages.remove(packageName)
-        preferences.edit().putStringSet("installed", packages).commit()
+        preferences.edit().putStringSet(storeKey(), packages).commit()
     }
 
     private fun runQuickCommand(command: String): String = runCatching {
